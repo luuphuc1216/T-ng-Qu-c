@@ -254,7 +254,6 @@ export class WishesController {
     this.root = document.getElementById('wishes-view');
     this.grid = document.getElementById('wishes-grid');
     this.countEl = document.getElementById('wishes-count');
-    this.modeBadgeEl = document.getElementById('wishes-storage-badge');
 
     // Unlock modal elements
     this.unlockModal = document.getElementById('wish-unlock-modal');
@@ -403,20 +402,12 @@ export class WishesController {
   async open() {
     if (!this.root) return;
     this.root.hidden = false;
-    this.updateStorageBadge();
     await this.loadWishes();
     this.renderGrid();
   }
 
   close() {
     if (this.root) this.root.hidden = true;
-  }
-
-  updateStorageBadge() {
-    if (!this.modeBadgeEl) return;
-    this.modeBadgeEl.textContent = this.useCloud
-      ? '● Supabase Cloud · Lưu online miễn phí'
-      : '○ Chế độ Demo · Dán key Supabase vào js/supabaseConfig.js để lưu online';
   }
 
   async loadWishes() {
