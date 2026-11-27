@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Minh Quốc — Ký ức & Hành trình nước Đức</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Oswald:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="theme-day">
+  <!-- Intro soft cream veil -->
+  <div id="intro-veil" class="intro-veil" aria-hidden="true"></div>
+
+  <!-- 3D WebGL Meadow & Memory Museum Portal -->
+  <canvas id="meadow-canvas" aria-label="Cảnh đồng cỏ lau 3D và Bảo tàng ký ức"></canvas>
+
+  <!-- Soft radial vignette for text legibility -->
+  <div class="scrim-overlay" aria-hidden="true"></div>
+
+  <!-- Portal white/cream bloom transition layer -->
+  <div id="portal-flash" class="portal-flash" aria-hidden="true"></div>
+
+  <!-- Top iOS Liquid Glass Navigation -->
+  <header class="glass-nav-wrap">
+    <nav class="glass-nav" aria-label="Điều hướng chính">
+      <button type="button" class="brand-btn" id="btn-home" title="Về đồng cỏ lau">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Minh Quốc.</span>
+      </button>
+
+      <div class="nav-pills" role="tablist" aria-label="Các phân khu">
+        <button type="button" class="glass-pill is-active" data-action="museum">
+          <span>Kỷ niệm</span>
+        </button>
+        <button type="button" class="glass-pill" data-action="section" data-section="wishes">
+          <span>Lời chúc</span>
+        </button>
+        <button type="button" class="glass-pill" data-action="section" data-section="openwhen">
+          <span>Hũ Mở khi...</span>
+        </button>
+        <button type="button" class="glass-pill" data-action="section" data-section="guide">
+          <span>Bí kíp Đức</span>
+        </button>
+        <button type="button" class="glass-pill" data-action="section" data-section="map">
+          <span>Bản đồ &amp; Bucket List</span>
+        </button>
+      </div>
+
+      <!-- Auto Day/Night + Power-O switch inspired by offline footer -->
+      <div class="nav-right">
+        <button
+          type="button"
+          class="glass-pill theme-chip"
+          id="btn-theme-toggle"
+          aria-pressed="false"
+          title="Chuyển Ngày / Đêm hoặc đồng bộ theo giờ Đức / Việt Nam"
+        >
+          <svg class="power-o-svg" viewBox="0 0 50 62" aria-hidden="true">
+            <path d="M14.2 22.6 A19 19 0 1 0 35.8 22.6" />
+            <path d="M25 6.5 V33" />
+          </svg>
+          <span id="theme-status-label">Ngày · Theo giờ Đức</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Hero Content (fades smoothly when the boy stands up & runs into the museum) -->
+  <main id="hero-stage" class="hero-stage">
+    <section class="hero-copy" aria-label="Lời mở đầu">
+      <div class="reveal-line" style="--i: 0">
+        <span class="kicker-pill glass-surface" id="hero-kicker">
+          <span class="kicker-dot"></span>
+          <span id="kicker-text">NẮNG CHIỀU KÝ ỨC · VIỆT NAM → ĐỨC</span>
+        </span>
+      </div>
+
+      <h1 class="hero-title">
+        <span class="reveal-line" style="--i: 1"><span>Chúc Minh Quốc</span></span>
+        <span class="reveal-line" style="--i: 2"><span>một hành trình rực rỡ</span></span>
+        <span class="reveal-line" style="--i: 3"><span>trên đất Đức.</span></span>
+      </h1>
+
+      <div class="reveal-line" style="--i: 4">
+        <p class="hero-desc">
+          Ngoài đồng cỏ lau này là cánh cửa dẫn vào Bảo tàng ký ức của tụi mình — nơi lưu giữ ảnh chung, những lá thư có mật khẩu và cẩm nang bỏ túi cho những ngày đầu ở Đức.
+        </p>
+      </div>
+
+      <div class="reveal-line hero-actions-wrap" style="--i: 5">
+        <div class="hero-actions">
+          <button type="button" class="cta-primary" id="btn-enter-museum">
+            <span>Bước vào Bảo tàng ký ức</span>
+            <span class="cta-arrow" aria-hidden="true">→</span>
+          </button>
+
+          <button type="button" class="cta-glass glass-surface" data-action="section" data-section="wishes">
+            <span>Mở hòm Lời chúc</span>
+            <span aria-hidden="true">🔐</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom HUD Row: Dual Clock + Dynamic Island / Vinyl Spotify Player -->
+    <div class="hud-bottom">
+      <!-- Dual Timezone & Auto Sync Widget -->
+      <aside class="dual-clock glass-surface" aria-label="Đồng hồ múi giờ đôi Việt Nam và Đức">
+        <div class="clock-city">
+          <span class="clock-label">VIỆT NAM · GMT+7</span>
+          <strong class="clock-time" id="clock-vn">--:--</strong>
+        </div>
+
+        <div class="clock-route">
+          <span class="route-code">✈ VN ─── HERNE</span>
+          <div class="tz-source-switch" role="group" aria-label="Đồng bộ ngày đêm theo múi giờ">
+            <button type="button" class="tz-chip is-active" data-tz="de">Giờ Đức</button>
+            <button type="button" class="tz-chip" data-tz="vn">Giờ VN</button>
+          </div>
+        </div>
+
+        <div class="clock-city clock-city--right">
+          <span class="clock-label" id="de-zone-label">ĐỨC · CET</span>
+          <strong class="clock-time" id="clock-de">--:--</strong>
+        </div>
+      </aside>
+
+      <!-- Dynamic Island <-> Glass Vinyl Turntable Spotify Widget -->
+      <aside
+        id="music-widget"
+        class="music-widget"
+        aria-label="Trình phát nhạc góc màn hình kết nối Spotify"
+      >
+        <!-- Expanded Vinyl Turntable (appears smoothly on hover / tap) -->
+        <div class="turntable-card glass-surface" id="turntable-card">
+          <div class="turntable-deck">
+            <div class="vinyl-disc" id="vinyl-disc">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-label">
+                <img id="vinyl-cover" alt="Bìa bài hát Spotify" />
+              </div>
+              <div class="vinyl-spindle"></div>
+            </div>
+            <div class="tonearm" id="tonearm" aria-hidden="true">
+              <div class="tonearm-pivot"></div>
+              <div class="tonearm-rod"></div>
+              <div class="tonearm-head"></div>
+            </div>
+          </div>
+
+          <div class="turntable-meta">
+            <div class="turntable-titles">
+              <strong id="tt-title">Winter Bear</strong>
+              <span id="tt-artist">V · Gợi ý trên Spotify</span>
+            </div>
+            <div class="eq-bars eq-bars--green" id="tt-eq" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <div class="turntable-controls">
+            <button type="button" class="tt-icon-btn" id="btn-prev-track" title="Bài trước">⏮</button>
+            <button type="button" class="tt-play-btn" id="btn-toggle-audio" title="Phát / Tạm dừng nhạc">
+              <span id="play-btn-label">Phát nhạc</span>
+            </button>
+            <button type="button" class="tt-icon-btn" id="btn-next-track" title="Bài tiếp">⏭</button>
+          </div>
+
+          <a
+            id="btn-open-spotify"
+            class="spotify-cta"
+            href="https://open.spotify.com/search/Winter%20Bear%20V"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="spotify-dot" aria-hidden="true"></span>
+            <span>Mở &amp; Nghe trên Spotify ↗</span>
+          </a>
+
+          <form class="spotify-link-form" id="spotify-link-form">
+            <input
+              type="url"
+              id="spotify-url-input"
+              placeholder="Dán link track Spotify để lấy bìa & tên..."
+              aria-label="Dán link bài hát Spotify"
+            />
+            <button type="submit">Gắn</button>
+          </form>
+        </div>
+
+        <!-- Collapsed Dynamic Island Pill -->
+        <button
+          type="button"
+          class="dynamic-island"
+          id="dynamic-island-btn"
+          aria-expanded="false"
+          title="Di chuột hoặc chạm để mở máy đĩa than Spotify"
+        >
+          <span class="island-cover-wrap">
+            <img id="island-cover" alt="Ảnh bài hát Spotify" />
+          </span>
+          <span class="island-info">
+            <strong id="island-title">Winter Bear · Spotify</strong>
+            <span id="island-sub">Di chuột để mở đĩa than</span>
+          </span>
+          <span class="eq-bars" id="island-eq" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </span>
+        </button>
+      </aside>
+    </div>
+
+    <!-- Mobile Compact Glass Dock -->
+    <nav class="mobile-dock glass-surface" aria-label="Thanh điều hướng di động">
+      <button type="button" class="dock-btn is-active" data-action="museum">Kỷ niệm</button>
+      <button type="button" class="dock-btn" data-action="section" data-section="wishes">Lời chúc</button>
+      <button type="button" class="dock-btn" data-action="section" data-section="openwhen">Mở khi</button>
+      <button type="button" class="dock-btn" data-action="section" data-section="guide">Bí kíp</button>
+      <button type="button" class="dock-btn" data-action="section" data-section="map">Bản đồ</button>
+    </nav>
+  </main>
+
+  <!-- 3D Dark Warm Spotlight Memory Museum (Phase 2) -->
+  <section id="museum-experience" class="museum-experience" hidden aria-label="Bảo tàng ký ức 3D">
+    <canvas id="museum-canvas"></canvas>
+
+    <header class="museum-topbar">
+      <div class="museum-nav glass-surface">
+        <button type="button" class="museum-back-pill" id="btn-museum-back">
+          <span>← Ra đồng cỏ lau</span>
+        </button>
+        <span class="museum-brand">Bảo tàng ký ức · Minh Quốc</span>
+
+        <div class="museum-nav-right">
+          <span class="museum-folder-note">Thư mục ảnh: <code>memories/</code></span>
+          <div class="museum-mode-switch" role="tablist" aria-label="Chế độ xem bảo tàng">
+            <button type="button" class="mode-pill is-active" data-museum-mode="gallery">GALLERY</button>
+            <button type="button" class="mode-pill" data-museum-mode="list">LIST</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Right-side Floating Index + Selected Memory Story -->
+    <aside class="museum-sidepanel">
+      <nav id="museum-index-list" class="museum-index-list glass-surface" aria-label="Danh mục kỷ niệm"></nav>
+
+      <div id="museum-story-card" class="museum-story-card glass-surface" hidden>
+        <span class="story-meta" id="museum-story-meta"></span>
+        <h2 class="story-title" id="museum-story-title"></h2>
+        <p class="story-desc" id="museum-story-desc"></p>
+        <div class="story-actions">
+          <button type="button" class="story-cta-primary" id="btn-open-detail">
+            <span>Xem chi tiết kỷ niệm →</span>
+          </button>
+          <button type="button" class="story-cta-glass" id="btn-open-list-from-story">
+            <span>Xem dạng List</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Left Hint -->
+    <div id="museum-sweep-hint" class="museum-sweep-hint">
+      <span>CUỘN HOẶC KÉO ĐỂ DẠO BƯỚC CÙNG MINH QUỐC</span>
+      <small>Click vào một khung ảnh để ảnh lướt nổi ra chính diện · Esc để thu lại</small>
+    </div>
+
+    <!-- Full Memory Detail Overlay -->
+    <div id="memory-detail-overlay" class="memory-detail-overlay" hidden role="dialog" aria-modal="true">
+      <div id="detail-backdrop" class="detail-backdrop"></div>
+      <article class="detail-card glass-surface">
+        <button type="button" class="detail-close" id="btn-close-detail" aria-label="Đóng">✕</button>
+        <div class="detail-grid">
+          <div class="detail-photo-frame" id="detail-photo-frame">
+            <img id="detail-photo" alt="Ảnh kỷ niệm" />
+          </div>
+          <div class="detail-body">
+            <span class="detail-meta" id="detail-meta"></span>
+            <h2 id="detail-title"></h2>
+            <p id="detail-story"></p>
+
+            <form id="detail-unlock-form" class="detail-unlock-form" hidden>
+              <p class="detail-unlock-hint" id="detail-unlock-hint"></p>
+              <div class="pass-input-wrap detail-pass-wrap">
+                <input
+                  type="password"
+                  id="detail-pass-input"
+                  placeholder="Nhập MK pass để mở khóa thư & ảnh..."
+                  autocomplete="off"
+                  required
+                />
+                <button type="button" id="btn-detail-pass-eye" class="pass-eye-btn">Hiện</button>
+              </div>
+              <p class="detail-pass-error" id="detail-pass-error" role="alert"></p>
+              <button type="submit" class="story-cta-primary">Mở niêm phong thư &amp; ảnh 🔓</button>
+            </form>
+
+            <div class="detail-actions">
+              <button type="button" class="story-cta-primary" id="btn-detail-next">
+                <span>Kỷ niệm tiếp theo →</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- List Grid View Overlay -->
+    <div id="museum-list-overlay" class="museum-list-overlay" hidden>
+      <div class="list-header">
+        <div>
+          <span class="detail-meta">TOÀN BỘ ALBUM KÝ ỨC</span>
+          <h2>Những khoảnh khắc của tụi mình &amp; Minh Quốc</h2>
+        </div>
+      </div>
+      <div id="museum-list-grid" class="museum-list-grid"></div>
+    </div>
+  </section>
+
+  <!-- Secret Wishes Vault (Phase 3: Password-Protected Envelopes + Supabase) -->
+  <section id="wishes-view" class="wishes-view" hidden aria-label="Hòm lời chúc bí mật">
+    <div id="wishes-backdrop" class="wishes-backdrop"></div>
+    <div class="wishes-shell">
+      <header class="wishes-header glass-surface">
+        <div class="wishes-header-left">
+          <span class="chamber-kicker">LỜI CHÚC BÍ MẬT · MK PASS</span>
+          <h2>Hòm thư gửi Minh Quốc</h2>
+          <p class="wishes-sub">
+            Mỗi lá thư được mã hóa bằng mật khẩu riêng — chỉ người biết đúng <code>MK pass</code> mới mở đọc được.
+          </p>
+        </div>
+        <div class="wishes-header-actions">
+          <span class="wishes-badge" id="wishes-storage-badge">Đang kiểm tra kết nối...</span>
+          <div class="wishes-btn-row">
+            <span class="wishes-count" id="wishes-count">0 lá thư</span>
+            <button type="button" class="cta-primary" id="btn-open-compose">+ Viết lời chúc mới</button>
+            <button type="button" class="sheet-close" id="btn-close-wishes" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="wishes-grid" class="wishes-grid"></div>
+    </div>
+
+    <!-- Unlock Envelope Modal -->
+    <div id="wish-unlock-modal" class="wish-modal" hidden role="dialog" aria-modal="true">
+      <div id="unlock-backdrop" class="sheet-backdrop"></div>
+      <div id="wish-envelope-stage" class="wish-envelope-stage glass-surface">
+        <button type="button" class="detail-close" id="btn-close-unlock" aria-label="Đóng">✕</button>
+
+        <div class="envelope-visual">
+          <div class="envelope-flap"></div>
+          <div class="envelope-seal" id="unlock-wax-seal">🔒</div>
+        </div>
+
+        <!-- Locked State -->
+        <div class="unlock-locked-pane">
+          <h3 id="unlock-sender">Thư gửi Minh Quốc</h3>
+          <p class="unlock-hint" id="unlock-hint"></p>
+
+          <form id="wish-unlock-form" class="unlock-form">
+            <div class="pass-input-wrap">
+              <input
+                type="password"
+                id="wish-pass-input"
+                placeholder="Nhập mật khẩu mở thư..."
+                autocomplete="off"
+                required
+              />
+              <button type="button" id="btn-toggle-pass-eye" class="pass-eye-btn">Hiện</button>
+            </div>
+            <button type="submit" class="cta-primary">Mở niêm phong ✉</button>
+          </form>
+          <p class="unlock-error" id="wish-pass-error" role="alert"></p>
+        </div>
+
+        <!-- Opened Letter Paper State -->
+        <article class="letter-paper">
+          <span class="letter-date" id="wish-letter-date"></span>
+          <p class="letter-body" id="wish-letter-body"></p>
+          <img id="wish-letter-photo" class="letter-photo" alt="Ảnh kỷ niệm đính kèm" hidden />
+          <strong class="letter-sign" id="wish-letter-sign"></strong>
+        </article>
+      </div>
+    </div>
+
+    <!-- Compose New Encrypted Wish Modal -->
+    <div id="wish-compose-modal" class="wish-modal" hidden role="dialog" aria-modal="true">
+      <div id="compose-backdrop" class="sheet-backdrop"></div>
+      <div class="compose-card glass-surface">
+        <div class="sheet-head">
+          <span class="chamber-kicker">GỬI LỜI CHÚC CÓ MẬT KHẨU</span>
+          <button type="button" class="sheet-close" id="btn-close-compose" aria-label="Đóng">✕</button>
+        </div>
+        <h3>Viết lá thư bí mật tặng Minh Quốc</h3>
+
+        <form id="wish-compose-form" class="compose-form">
+          <label>
+            <span>Tên của bạn *</span>
+            <input type="text" id="compose-name" maxlength="80" placeholder="VD: Minh Anh, Nhóm đại học..." required />
+          </label>
+
+          <div class="compose-row">
+            <label>
+              <span>Đặt mật khẩu (MK pass) *</span>
+              <input type="text" id="compose-pass" maxlength="64" placeholder="VD: sinhnhat2026" required />
+            </label>
+            <label>
+              <span>Gợi ý mật khẩu (tùy chọn)</span>
+              <input type="text" id="compose-hint" maxlength="100" placeholder="VD: Ngày tụi mình đi Đà Lạt" />
+            </label>
+          </div>
+
+          <div class="wax-picker">
+            <span>Chọn màu dấu sáp niêm phong:</span>
+            <div class="wax-options">
+              <label><input type="radio" name="wax_color" value="#C93428" checked /> <span class="wax-dot" style="background:#C93428"></span>Đỏ số 7</label>
+              <label><input type="radio" name="wax_color" value="#E5A95C" /> <span class="wax-dot" style="background:#E5A95C"></span>Mật ong</label>
+              <label><input type="radio" name="wax_color" value="#4A77A8" /> <span class="wax-dot" style="background:#4A77A8"></span>Trời Âu</label>
+              <label><input type="radio" name="wax_color" value="#7D629E" /> <span class="wax-dot" style="background:#7D629E"></span>Oải hương</label>
+            </div>
+          </div>
+
+          <label>
+            <span>Nội dung lời chúc *</span>
+            <textarea id="compose-message" rows="4" placeholder="Viết những điều bạn muốn nhắn gửi Minh Quốc trước chuyến du học Đức..." required></textarea>
+          </label>
+
+          <div class="compose-photo-field">
+            <div class="compose-photo-head">
+              <span>Thêm ảnh kỷ niệm (sẽ lưu cùng lời chúc vào Bảo tàng ký ức)</span>
+            </div>
+            <input type="file" id="compose-photo" accept="image/*" hidden />
+            <button type="button" class="compose-photo-drop" id="btn-pick-compose-photo">
+              <span class="photo-drop-icon" aria-hidden="true">🖼</span>
+              <span>Chọn hoặc kéo ảnh vào đây (tùy chọn)</span>
+            </button>
+            <div class="compose-photo-preview" id="compose-photo-preview" hidden>
+              <img id="compose-photo-img" alt="Xem trước ảnh đính kèm" />
+              <div class="compose-photo-meta">
+                <strong id="compose-photo-name">photo.jpg</strong>
+                <span id="compose-photo-note">Sẽ tự động đưa lên tường Bảo tàng ký ức</span>
+              </div>
+              <button type="button" class="compose-photo-remove" id="btn-remove-compose-photo" aria-label="Xóa ảnh">✕ Xóa</button>
+            </div>
+          </div>
+
+          <p class="compose-status" id="compose-status"></p>
+          <button type="submit" class="cta-primary">Niêm phong &amp; Gửi lời chúc ✉</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Open When... 3D Flip Cards Jar (Phase 4) -->
+  <section id="openwhen-view" class="wishes-view" hidden aria-label="Hũ Mở khi...">
+    <div id="openwhen-backdrop" class="wishes-backdrop"></div>
+    <div class="wishes-shell">
+      <header class="wishes-header glass-surface">
+        <div class="wishes-header-left">
+          <span class="chamber-kicker">HŨ "MỞ KHI..." · OPEN WHEN</span>
+          <h2>6 chiếc thẻ gửi Minh Quốc ở Đức</h2>
+          <p class="wishes-sub">
+            Mỗi lúc nhớ nhà, lạnh quá hay vừa thi xong, chạm vào thẻ tương ứng để lật 3D xem lời nhắn &amp; ảnh kỷ niệm nhé.
+          </p>
+        </div>
+        <div class="wishes-header-actions">
+          <div class="wishes-btn-row">
+            <span class="wishes-count" id="openwhen-count">Đã mở 0 / 6 thẻ</span>
+            <button type="button" class="cta-glass glass-surface" id="btn-flip-all">Lật tất cả thẻ</button>
+            <button type="button" class="sheet-close" id="btn-close-openwhen" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="openwhen-grid" class="openwhen-grid"></div>
+    </div>
+  </section>
+
+  <!-- Germany Pocket Guide (Phase 5) -->
+  <section id="guide-view" class="wishes-view" hidden aria-label="Bí kíp sinh tồn ở Đức">
+    <div id="guide-backdrop" class="wishes-backdrop"></div>
+    <div class="wishes-shell">
+      <header class="wishes-header glass-surface">
+        <div class="wishes-header-left">
+          <span class="chamber-kicker">CẨM NANG BỎ TÚI · ĐỨC</span>
+          <h2>Bí kíp sinh tồn tại Đức</h2>
+          <p class="wishes-sub">
+            Từ vài câu tiếng Đức cứu nguy, tàu DB, đổi chai Pfand đến danh sách món Việt hẹn ngày Minh Quốc về ăn chung.
+          </p>
+        </div>
+        <div class="wishes-header-actions">
+          <div class="guide-tabs" role="tablist" aria-label="Nhóm bí kíp">
+            <button type="button" class="glass-pill is-active" data-guide-tab="phrases">Tiếng Đức</button>
+            <button type="button" class="glass-pill" data-guide-tab="transit">Tàu DB</button>
+            <button type="button" class="glass-pill" data-guide-tab="pfand">Pfand &amp; Rác</button>
+            <button type="button" class="glass-pill" data-guide-tab="food">Món Việt</button>
+          </div>
+          <button type="button" class="sheet-close" id="btn-close-guide" aria-label="Đóng">✕</button>
+        </div>
+      </header>
+
+      <div id="guide-body"></div>
+    </div>
+  </section>
+
+  <!-- Journey Map (Vietnam -> Herne) & Bucket List (Phase 6) -->
+  <section id="map-view" class="wishes-view" hidden aria-label="Bản đồ và Bucket List nước Đức">
+    <div id="map-backdrop" class="wishes-backdrop"></div>
+    <div class="wishes-shell">
+      <header class="wishes-header glass-surface">
+        <div class="wishes-header-left">
+          <span class="chamber-kicker">HÀNH TRÌNH VIỆT NAM → HERNE, ĐỨC</span>
+          <h2>Bản đồ &amp; Bucket List nước Đức</h2>
+          <p class="wishes-sub">
+            Ghim điểm đến chính <strong>Herne (NRW)</strong> và các trải nghiệm đáng nhớ đang chờ Minh Quốc khám phá.
+          </p>
+        </div>
+        <div class="wishes-header-actions">
+          <div class="wishes-btn-row">
+            <span class="wishes-count" id="bucket-progress-text">Đã hoàn thành 0 / 8 cột mốc</span>
+            <button type="button" class="sheet-close" id="btn-close-map" aria-label="Đóng">✕</button>
+          </div>
+          <div class="bucket-progress-bar" aria-hidden="true">
+            <div class="bucket-progress-fill" id="bucket-progress-fill"></div>
+          </div>
+        </div>
+      </header>
+
+      <div class="map-layout">
+        <!-- Left Column: Flight Route + Stylized Interactive Germany Map -->
+        <div class="map-visual-col">
+          <div class="flight-arc-card glass-surface">
+            <div class="flight-arc-head">
+              <span>VIỆT NAM (GMT+7)</span>
+              <span class="flight-distance">~9.200 KM · HÀNH TRÌNH DU HỌC</span>
+              <span>HERNE, NRW (ĐỨC)</span>
+            </div>
+            <svg class="flight-arc-svg" viewBox="0 0 420 96" aria-hidden="true">
+              <path
+                d="M 32 72 Q 210 -8 388 72"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-dasharray="6 6"
+                opacity="0.45"
+              />
+              <path
+                class="flight-arc-glow"
+                d="M 32 72 Q 210 -8 388 72"
+                fill="none"
+                stroke="#E5A95C"
+                stroke-width="2.5"
+                stroke-dasharray="6 8"
+              />
+              <circle cx="32" cy="72" r="5" fill="#C93428" />
+              <circle cx="388" cy="72" r="6" fill="#E5A95C" />
+              <text x="210" y="26" text-anchor="middle" font-size="18">✈</text>
+            </svg>
+          </div>
+
+          <div class="germany-map-card glass-surface">
+            <div class="germany-svg-wrap">
+              <svg class="germany-svg" viewBox="0 0 400 480" role="img" aria-label="Bản đồ nước Đức với điểm đến chính Herne">
+                <!-- Stylized Germany outline -->
+                <path
+                  d="M 164 28 L 228 32 L 266 64 L 306 72 L 336 122 L 352 178 L 344 232 L 314 274 L 332 326 L 310 388 L 274 438 L 204 446 L 146 426 L 116 378 L 96 318 L 76 264 L 84 196 L 106 138 L 128 82 Z"
+                  class="germany-shape"
+                />
+                <!-- Connection lines radiating from Herne -->
+                <line x1="112" y1="222" x2="102" y2="266" class="route-link" />
+                <line x1="112" y1="222" x2="196" y2="96" class="route-link" />
+                <line x1="112" y1="222" x2="312" y2="158" class="route-link" />
+                <line x1="112" y1="222" x2="146" y2="344" class="route-link" />
+                <line x1="112" y1="222" x2="258" y2="416" class="route-link" />
+              </svg>
+
+              <!-- Interactive City Pins -->
+              <button type="button" class="city-pin city-pin--home is-selected" data-city-id="herne" style="left:28%; top:46%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">★ Herne</span>
+              </button>
+              <button type="button" class="city-pin" data-city-id="koeln" style="left:25.5%; top:55.5%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">Köln</span>
+              </button>
+              <button type="button" class="city-pin" data-city-id="hamburg" style="left:49%; top:20%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">Hamburg</span>
+              </button>
+              <button type="button" class="city-pin" data-city-id="berlin" style="left:78%; top:33%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">Berlin</span>
+              </button>
+              <button type="button" class="city-pin" data-city-id="heidelberg" style="left:36.5%; top:71.5%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">Heidelberg</span>
+              </button>
+              <button type="button" class="city-pin" data-city-id="muenchen" style="left:64.5%; top:86.5%;">
+                <span class="pin-dot"></span>
+                <span class="pin-label">München</span>
+              </button>
+            </div>
+
+            <div class="city-info-box">
+              <span class="chamber-kicker" id="map-city-badge">★ ĐIỂM ĐẾN CHÍNH · NHÀ MỚI</span>
+              <h3 id="map-city-title">Herne (NRW)</h3>
+              <p id="map-city-desc"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Bucket List + Add Custom Milestone -->
+        <div class="bucket-col">
+          <form id="bucket-add-form" class="bucket-add-form glass-surface">
+            <input
+              type="text"
+              id="bucket-add-input"
+              maxlength="120"
+              placeholder="+ Thêm cột mốc mới tại Đức..."
+              aria-label="Thêm cột mốc mới"
+            />
+            <button type="submit" class="cta-primary">Thêm</button>
+          </form>
+
+          <div id="bucket-list-items" class="bucket-list-items"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Upcoming Sections Glass Sheet (kept as clean fallback) -->
+  <section id="section-sheet" class="section-sheet" hidden aria-modal="true" role="dialog">
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
+    <div class="sheet-card glass-surface">
+      <div class="sheet-head">
+        <span class="chamber-kicker" id="sheet-kicker">GIAI ĐOẠN TIẾP THEO</span>
+        <button type="button" class="sheet-close" id="btn-close-sheet" aria-label="Đóng">✕</button>
+      </div>
+      <h2 id="sheet-title">Phân khu sắp ra mắt</h2>
+      <p id="sheet-desc"></p>
+      <div class="sheet-footer">
+        <button type="button" class="cta-primary" id="btn-sheet-done">Quay lại đồng cỏ</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

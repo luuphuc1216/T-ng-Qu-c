@@ -1,0 +1,90 @@
+[
+  {
+    "id": "mem-01",
+    "title": "Kỷ niệm về thăm trường cấp 2",
+    "date": "20 · 11 · 2024",
+    "location": "Sân trường cũ · Đà Nẵng",
+    "image": "./memories/01.jpg",
+    "story": "Lần tụi mình hẹn nhau mặc lại đồng phục áo trắng về thăm ngôi trường cấp 2 năm xưa — đứng dưới tán bàng xanh mát chụp chung tấm ảnh lưu lại một thời áo trắng."
+  },
+  {
+    "id": "mem-02",
+    "title": "Lâu lâu tụ họp tí",
+    "date": "Tháng 05 · 2025",
+    "location": "Quán cà phê quen · Đà Nẵng",
+    "image": "./memories/02.jpg",
+    "story": "Lâu lâu cả hội mới có dịp ngồi lại đông đủ bên bàn trà sữa, cà phê, nói đủ thứ chuyện trên trời dưới biển và cười không ngớt."
+  },
+  {
+    "id": "mem-03",
+    "title": "Kỷ yếu của mấy thằng bạn",
+    "date": "Mùa kỷ yếu · 2025",
+    "location": "Sân trường THPT",
+    "image": "./memories/03.jpg",
+    "story": "Khoảnh khắc cả nhóm đứng cạnh nhau trong màu áo cử nhân cùng những bó hoa rực rỡ, đánh dấu chặng đường thanh xuân cấp 3 khép lại thật đẹp."
+  },
+  {
+    "id": "mem-04",
+    "title": "Kỷ yếu Minh Quốc",
+    "date": "Mùa kỷ yếu · 2025",
+    "location": "Sân trường THPT",
+    "image": "./memories/04.jpg",
+    "story": "Minh Quốc rạng rỡ bên bó hoa chúc mừng trong ngày chụp kỷ yếu — mong bước sang chương mới tại Herne nước Đức cậu cũng sẽ luôn vững vàng và thành công như thế."
+  },
+  {
+    "id": "mem-05",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "18 – 20 · 07 · 2026",
+    "location": "Phố cổ Hội An",
+    "image": "./memories/05.jpg",
+    "story": "Chuyến đi 3 ngày trước giờ bay — buổi tối dạo quanh dòng sông hoa đăng rực rỡ ánh đèn lồng, chụp vội tấm ảnh kỷ niệm cực ngầu."
+  },
+  {
+    "id": "mem-06",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "18 – 20 · 07 · 2026",
+    "location": "Đỉnh đồi lộng gió · Đà Nẵng",
+    "image": "./memories/06.jpg",
+    "story": "Đêm ngồi trên đỉnh đồi nhìn xuống toàn cảnh Đà Nẵng sáng rực ánh đèn trong chiếc áo Bồ Đào Nha số 7 quen thuộc."
+  },
+  {
+    "id": "mem-07",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "18 – 20 · 07 · 2026",
+    "location": "Đỉnh đồi lộng gió · Đà Nẵng",
+    "image": "./memories/07.jpg",
+    "story": "Đứng giữa trời đêm gió mát nhìn về thành phố — một đêm cả bọn hò hét, chụp ảnh và nói về những dự định tương lai ở nước Đức."
+  },
+  {
+    "id": "mem-08",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "18 – 20 · 07 · 2026",
+    "location": "Đỉnh đồi lộng gió · Đà Nẵng",
+    "image": "./memories/08.jpg",
+    "story": "Chiếc áo số 7 RONALDO giang rộng hai tay hướng ra thành phố về đêm — tinh thần tự tin sẵn sàng chinh phục trời Âu của Minh Quốc."
+  },
+  {
+    "id": "mem-09",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "18 – 20 · 07 · 2026",
+    "location": "Đỉnh đồi lộng gió · Đà Nẵng",
+    "image": "./memories/09.jpg",
+    "story": "Ánh đèn flash giữa đồi cỏ đêm Đà Nẵng — khoảnh khắc bình yên nhưng đầy ắp tiếng cười của những ngày cuối cùng bên nhau trước chuyến đi."
+  },
+  {
+    "id": "mem-10",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "20 · 07 · 2026",
+    "location": "Photo Classy · Đà Nẵng",
+    "image": "./memories/10.jpg",
+    "story": "Bốn khung hình hóa trang lầy lội hết cỡ trong booth gạch đỏ Photo Classy ngày 20/07/2026 — kỷ niệm đúng chất mấy thằng bạn thân."
+  },
+  {
+    "id": "mem-11",
+    "title": "3 ngày phá tung Đà Nẵng của mấy thằng giặc",
+    "date": "20 · 07 · 2026",
+    "location": "Photo Classy · Đà Nẵng",
+    "image": "./memories/11.jpg",
+    "story": "Tấm photobooth phông sao xanh cực nhí nhố với kính pixel và kính người ngoài hành tinh — xem lại lúc nào cũng bật cười nhớ cả hội."
+  }
+]
