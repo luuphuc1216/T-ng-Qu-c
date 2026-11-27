@@ -130,6 +130,26 @@ export async function decryptWish(record, passAttempt) {
   return { text: plain, image: '' };
 }
 
+async function getOrCreateLuuPhucSeed() {
+  const SEED_CACHE_KEY = 'minhquoc_luuphuc_seed_v2';
+  try {
+    const cached = localStorage.getItem(SEED_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && parsed.ciphertext && parsed.pass_hash) return parsed;
+    }
+  } catch {
+    // Re-generate below
+  }
+  const seed = await encryptWish(DEMO_SEEDS[0]);
+  try {
+    localStorage.setItem(SEED_CACHE_KEY, JSON.stringify(seed));
+  } catch {
+    // Ignore
+  }
+  return seed;
+}
+
 export async function loadEncryptedWishes() {
   try {
     // Clear obsolete test/v1 storage keys so only Lưu Phúc + real wishes remain
@@ -148,7 +168,11 @@ export async function loadEncryptedWishes() {
       });
       if (res.ok) {
         const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) return rows;
+        if (Array.isArray(rows)) {
+          if (rows.some((r) => r.sender_name === 'Lưu Phúc')) return rows;
+          const luuPhucSeed = await getOrCreateLuuPhucSeed();
+          return [...rows, luuPhucSeed];
+        }
       }
     } catch {
       // Fall back to local encrypted store
@@ -165,7 +189,7 @@ export async function loadEncryptedWishes() {
     }
   }
 
-  const seeded = await Promise.all(DEMO_SEEDS.map((s) => encryptWish(s)));
+  const seeded = [await getOrCreateLuuPhucSeed()];
   localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seeded));
   return seeded;
 }

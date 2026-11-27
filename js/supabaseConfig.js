@@ -7,8 +7,8 @@
  * 3. Vào Project Settings -> API, copy `Project URL` và `anon public` key dán vào dưới đây:
  */
 export const SUPABASE_CONFIG = {
-  url: '', // Ví dụ: 'https://abcdefg.supabase.co'
-  anonKey: '', // Dán 'anon public' key vào đây
+  url: 'https://zdptrqkpakpxvktddadm.supabase.co',
+  anonKey: 'sb_publishable_5V39236zaz9WUYtdqMJxAw_MjkSom0q',
   table: 'wishes',
 };
 

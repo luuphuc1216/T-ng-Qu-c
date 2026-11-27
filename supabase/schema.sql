@@ -15,6 +15,9 @@ create table if not exists public.wishes (
 
 alter table public.wishes enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.wishes to anon, authenticated;
+
 -- Cho phép mọi người đọc danh sách phong bì đã mã hóa (nội dung vẫn bị khóa bởi MK pass)
 drop policy if exists "Public read encrypted wishes" on public.wishes;
 create policy "Public read encrypted wishes"
