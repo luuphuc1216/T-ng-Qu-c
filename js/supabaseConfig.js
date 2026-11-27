@@ -19,3 +19,13 @@ export function isSupabaseConfigured() {
     SUPABASE_CONFIG.url.startsWith('https://')
   );
 }
+
+export function getSupabaseHeaders(extra = {}) {
+  const key = (SUPABASE_CONFIG.anonKey || '').trim();
+  const headers = { apikey: key, ...extra };
+  // Legacy anon JWTs use Authorization: Bearer; newer sb_publishable_ keys only use apikey
+  if (key.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}

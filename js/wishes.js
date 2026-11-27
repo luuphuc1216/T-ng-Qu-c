@@ -1,4 +1,4 @@
-import { SUPABASE_CONFIG, isSupabaseConfigured } from './supabaseConfig.js';
+import { SUPABASE_CONFIG, isSupabaseConfigured, getSupabaseHeaders } from './supabaseConfig.js';
 
 /**
  * Encrypted Secret Wishes Controller (Phase 3)
@@ -144,10 +144,7 @@ export async function loadEncryptedWishes() {
     try {
       const endpoint = `${SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/${SUPABASE_CONFIG.table}?select=*&order=created_at.desc`;
       const res = await fetch(endpoint, {
-        headers: {
-          apikey: SUPABASE_CONFIG.anonKey,
-          Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
-        },
+        headers: getSupabaseHeaders(),
       });
       if (res.ok) {
         const rows = await res.json();
@@ -415,12 +412,10 @@ export class WishesController {
       const endpoint = `${SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/${SUPABASE_CONFIG.table}`;
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: {
+        headers: getSupabaseHeaders({
           'Content-Type': 'application/json',
-          apikey: SUPABASE_CONFIG.anonKey,
-          Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
           Prefer: 'return=representation',
-        },
+        }),
         body: JSON.stringify({
           sender_name: record.sender_name,
           hint: record.hint,
