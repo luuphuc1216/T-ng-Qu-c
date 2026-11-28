@@ -27,10 +27,11 @@ const SAMPLE_TRACKS = [
     artist: 'V · Spotify Soundtrack',
     itunesQuery: 'Winter Bear V',
     matchHint: 'winter bear',
+    artistHint: 'v',
     spotifyUrl: 'https://open.spotify.com/track/3Xb4bL614iG92P8n0A8e2X',
     cover: makeArtDataUri('#4B7D66', '#E0B973', 'Winter Bear'),
     previewUrl: null,
-    // Slow lullaby 6/8 feel (fallback only)
+    // Slow lullaby 6/8 feel (offline fallback only)
     tempoMs: 2800,
     waveType: 'sine',
     chords: [
@@ -46,10 +47,11 @@ const SAMPLE_TRACKS = [
     artist: 'Ruth B. · Đồng cỏ lau',
     itunesQuery: 'Dandelions Ruth B',
     matchHint: 'dandelions',
+    artistHint: 'ruth b',
     spotifyUrl: 'https://open.spotify.com/track/2eAvcgtsCBbznL27T3Z260',
     cover: makeArtDataUri('#7DA6CC', '#F2D399', 'Dandelions'),
     previewUrl: null,
-    // Bright rhythmic pop arpeggio in D (fallback only)
+    // Bright rhythmic pop arpeggio in D (offline fallback only)
     tempoMs: 1850,
     waveType: 'triangle',
     chords: [
@@ -65,10 +67,11 @@ const SAMPLE_TRACKS = [
     artist: 'Wiz Khalifa · Hẹn ngày về',
     itunesQuery: 'See You Again Wiz Khalifa Charlie Puth',
     matchHint: 'see you again',
+    artistHint: 'wiz khalifa',
     spotifyUrl: 'https://open.spotify.com/track/4Aep3WGBQlpbKXkW7kfqcU',
     cover: makeArtDataUri('#354A75', '#E6A76C', 'See You'),
     previewUrl: null,
-    // Rising emotional Bb/Gm piano motif (fallback only)
+    // Rising emotional Bb/Gm piano motif (offline fallback only)
     tempoMs: 2100,
     waveType: 'triangle',
     chords: [
@@ -81,9 +84,15 @@ const SAMPLE_TRACKS = [
   },
 ];
 
+const EXCLUDE_COVER_RE = /karaoke|instrumental|piano solo|piano version|cover|tribute|lullaby|music box|ringtone|8-bit|acoustic version/i;
+
+function isTouchDevice() {
+  return window.matchMedia?.('(hover: none)').matches || 'ontouchstart' in window;
+}
+
 let jsonpSeq = 0;
 
-function lookupTrackViaItunes(query, matchHint = '') {
+function lookupTrackViaItunes(query, matchHint = '', artistHint = '') {
   return new Promise((resolve) => {
     const cbName = `__mqItunesCb_${++jsonpSeq}_${Date.now()}`;
     const script = document.createElement('script');
@@ -111,14 +120,25 @@ function lookupTrackViaItunes(query, matchHint = '') {
       window.clearTimeout(timer);
       cleanup();
 
-      const list = Array.isArray(payload?.results) ? payload.results.filter((r) => r.previewUrl) : [];
-      if (!list.length) {
+      const rawList = Array.isArray(payload?.results) ? payload.results.filter((r) => r.previewUrl) : [];
+      if (!rawList.length) {
         resolve(null);
         return;
       }
-      const hint = matchHint.toLowerCase();
+      const cleanList = rawList.filter(
+        (r) => !EXCLUDE_COVER_RE.test(`${r.trackName || ''} ${r.artistName || ''} ${r.collectionName || ''}`)
+      );
+      const list = cleanList.length ? cleanList : rawList;
+
+      const tHint = matchHint.toLowerCase();
+      const aHint = artistHint.toLowerCase();
       const picked =
-        (hint && list.find((r) => (r.trackName || '').toLowerCase().includes(hint))) || list[0];
+        (tHint && aHint && list.find((r) =>
+          (r.trackName || '').toLowerCase().includes(tHint) &&
+          (r.artistName || '').toLowerCase().includes(aHint)
+        )) ||
+        (tHint && list.find((r) => (r.trackName || '').toLowerCase().includes(tHint))) ||
+        list[0];
 
       resolve({
         previewUrl: picked.previewUrl,
@@ -128,7 +148,7 @@ function lookupTrackViaItunes(query, matchHint = '') {
       });
     };
 
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=6&callback=${cbName}`;
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=10&callback=${cbName}`;
     script.src = url;
     script.async = true;
     script.onerror = () => {
@@ -150,8 +170,10 @@ export class MusicPlayerController {
     this.playToken = 0;
 
     this.audioEl = new Audio();
-    this.audioEl.preload = 'none';
-    this.audioEl.volume = 0.82;
+    this.audioEl.preload = 'auto';
+    this.audioEl.volume = 0.85;
+    this.audioEl.setAttribute('playsinline', '');
+    this.audioEl.setAttribute('webkit-playsinline', '');
 
     this.audioCtx = null;
     this.masterGain = null;
@@ -186,6 +208,9 @@ export class MusicPlayerController {
       this.ensureTrackResolved(track).then((ok) => {
         if (ok && index === this.idx) {
           this.renderTrack();
+          if (!this.isPlaying && track.previewUrl && this.audioEl.src !== track.previewUrl) {
+            this.audioEl.src = track.previewUrl;
+          }
         }
       });
     });
@@ -198,7 +223,8 @@ export class MusicPlayerController {
 
     track._resolving = lookupTrackViaItunes(
       track.itunesQuery || `${track.title} ${track.artist}`,
-      track.matchHint || track.title
+      track.matchHint || track.title,
+      track.artistHint || ''
     ).then((info) => {
       if (info?.previewUrl) {
         track.previewUrl = info.previewUrl;
@@ -213,10 +239,18 @@ export class MusicPlayerController {
   }
 
   bindEvents() {
-    this.islandBtn?.addEventListener('click', () => {
+    this.islandBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
       const next = !this.widget.classList.contains('is-open');
       this.widget.classList.toggle('is-open', next);
       this.islandBtn.setAttribute('aria-expanded', String(next));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (this.widget?.classList.contains('is-open') && !this.widget.contains(e.target)) {
+        this.widget.classList.remove('is-open');
+        this.islandBtn?.setAttribute('aria-expanded', 'false');
+      }
     });
 
     this.playBtn?.addEventListener('click', () => this.togglePlay());
@@ -296,6 +330,9 @@ export class MusicPlayerController {
     if (this.ttTitle) this.ttTitle.textContent = t.title;
     if (this.ttArtist) this.ttArtist.textContent = t.artist;
     if (this.spotifyLink) this.spotifyLink.href = t.spotifyUrl;
+    if (!this.isPlaying && this.islandSub) {
+      this.islandSub.textContent = isTouchDevice() ? 'Chạm để mở đĩa than' : 'Di chuột để mở đĩa than';
+    }
   }
 
   setVisualPlaying(playing, subtext) {
@@ -305,7 +342,8 @@ export class MusicPlayerController {
       this.playBtnLabel.textContent = playing ? 'Tạm dừng' : 'Phát nhạc';
     }
     if (this.islandSub) {
-      this.islandSub.textContent = subtext ?? (playing ? 'Đang phát · Di chuột mở đĩa' : 'Di chuột để mở đĩa than');
+      const idleHint = isTouchDevice() ? 'Chạm để mở đĩa than' : 'Di chuột để mở đĩa than';
+      this.islandSub.textContent = subtext ?? (playing ? 'Đang phát · Chạm mở đĩa' : idleHint);
     }
   }
 
@@ -315,7 +353,7 @@ export class MusicPlayerController {
       this.setVisualPlaying(false);
       this.pauseAllAudio();
     } else {
-      this.setVisualPlaying(true, 'Đang phát nhạc...');
+      this.setVisualPlaying(true, 'Đang tải nhạc...');
       this.playCurrentTrack();
     }
   }
@@ -325,16 +363,14 @@ export class MusicPlayerController {
     this.pauseAllAudio();
 
     const track = this.tracks[this.idx];
-    if (!track.previewUrl) {
-      await this.ensureTrackResolved(track);
-      if (token !== this.playToken || !this.isPlaying) return;
-    }
 
+    // If previewUrl is already cached, play SYNCHRONOUSLY inside user tap gesture (critical for iOS Safari)
     if (track.previewUrl) {
       try {
-        this.audioEl.src = track.previewUrl;
-        this.audioEl.currentTime = 0;
-        this.audioEl.volume = 0.82;
+        if (this.audioEl.src !== track.previewUrl) {
+          this.audioEl.src = track.previewUrl;
+        }
+        this.audioEl.volume = 0.85;
         await this.audioEl.play();
         if (token !== this.playToken || !this.isPlaying) {
           this.audioEl.pause();
@@ -343,7 +379,31 @@ export class MusicPlayerController {
         this.setVisualPlaying(true, `Đang phát · ${track.title}`);
         return;
       } catch {
-        // Fall through to offline Web Audio fallback if browser blocks or media fails
+        if (token !== this.playToken) return;
+        // Mobile Safari blocked late gesture; keep real URL ready for immediate replay on next tap
+        this.setVisualPlaying(false, 'Chạm lại Phát nhạc để nghe');
+        return;
+      }
+    }
+
+    await this.ensureTrackResolved(track);
+    if (token !== this.playToken || !this.isPlaying) return;
+
+    if (track.previewUrl) {
+      try {
+        this.audioEl.src = track.previewUrl;
+        this.audioEl.volume = 0.85;
+        await this.audioEl.play();
+        if (token !== this.playToken || !this.isPlaying) {
+          this.audioEl.pause();
+          return;
+        }
+        this.setVisualPlaying(true, `Đang phát · ${track.title}`);
+        return;
+      } catch {
+        if (token !== this.playToken) return;
+        this.setVisualPlaying(false, 'Chạm lại Phát nhạc để nghe');
+        return;
       }
     }
 
@@ -355,7 +415,9 @@ export class MusicPlayerController {
   pauseAllAudio() {
     try {
       this.audioEl.pause();
-      this.audioEl.currentTime = 0;
+      if (this.audioEl.readyState >= 1) {
+        this.audioEl.currentTime = 0;
+      }
     } catch {
       // Ignore if uninitialized
     }

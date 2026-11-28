@@ -796,6 +796,7 @@ export class Museum3DScene {
 
   bindEvents() {
     document.getElementById('btn-museum-back')?.addEventListener('click', () => this.exit());
+    document.getElementById('btn-close-story')?.addEventListener('click', () => this.clearSelection());
     document.getElementById('btn-open-detail')?.addEventListener('click', () => {
       if (this.focusedMemory && this.selectedTile) {
         this.openDetailModal(this.focusedMemory, this.selectedTile.userData.memIdx);
@@ -931,6 +932,8 @@ export class Museum3DScene {
     this.scrollAngle += (this.targetAngle - this.scrollAngle) * (1 - Math.exp(-dt / 0.28));
     const scrollVel = (this.scrollAngle - this.prevScrollAngle) / Math.max(dt, 0.001);
 
+    const isMobilePortrait = this.camera.aspect < 0.85;
+
     for (const tile of this.tiles) {
       const u = tile.userData;
       const isSelected = tile === this.selectedTile;
@@ -940,8 +943,8 @@ export class Museum3DScene {
       const baseX = Math.sin(relA) * u.radius;
       const baseZ = -Math.cos(relA) * u.radius + 5.6;
 
-      const popX = -0.95;
-      const popY = 2.15;
+      const popX = isMobilePortrait ? 0.0 : -0.95;
+      const popY = isMobilePortrait ? 2.52 : 2.15;
       const popZ = -3.35;
 
       tile.position.set(
@@ -949,8 +952,8 @@ export class Museum3DScene {
         THREE.MathUtils.lerp(u.baseY, popY, u.popMix),
         THREE.MathUtils.lerp(baseZ, popZ, u.popMix)
       );
-      tile.rotation.y = THREE.MathUtils.lerp(-relA * 0.92, 0.14, u.popMix);
-      const scale = THREE.MathUtils.lerp(1, 2.38, u.popMix);
+      tile.rotation.y = THREE.MathUtils.lerp(-relA * 0.92, isMobilePortrait ? 0.0 : 0.14, u.popMix);
+      const scale = THREE.MathUtils.lerp(1, isMobilePortrait ? 1.66 : 2.38, u.popMix);
       tile.scale.set(scale, scale, scale);
 
       const dimFactor = this.selectedTile && !isSelected ? 0.30 : 1.0;
@@ -961,23 +964,36 @@ export class Museum3DScene {
       this.sweepTimer += dt;
       const p = Math.min(1, this.sweepTimer / 1.85);
       const ease = 1 - Math.pow(1 - p, 3);
+      const endX = isMobilePortrait ? 0.08 : 0.92;
+      const endY = isMobilePortrait ? 1.70 : 1.66;
+      const endZ = isMobilePortrait ? 4.35 : 3.28;
       this.camPos.set(
-        THREE.MathUtils.lerp(6.4, 0.92, ease),
-        THREE.MathUtils.lerp(4.6, 1.66, ease),
-        THREE.MathUtils.lerp(7.8, 3.28, ease)
+        THREE.MathUtils.lerp(isMobilePortrait ? 2.6 : 6.4, endX, ease),
+        THREE.MathUtils.lerp(isMobilePortrait ? 3.8 : 4.6, endY, ease),
+        THREE.MathUtils.lerp(isMobilePortrait ? 7.2 : 7.8, endZ, ease)
       );
       this.camLook.set(
-        THREE.MathUtils.lerp(-0.8, -0.18, ease),
-        THREE.MathUtils.lerp(2.6, 1.78, ease),
+        THREE.MathUtils.lerp(-0.4, isMobilePortrait ? 0.0 : -0.18, ease),
+        THREE.MathUtils.lerp(2.4, isMobilePortrait ? 1.85 : 1.78, ease),
         THREE.MathUtils.lerp(-4.5, -4.5, ease)
       );
       if (p >= 1) this.isSweeping = false;
     } else if (this.selectedTile) {
-      this.camPos.lerp(new THREE.Vector3(1.12, 1.62, 3.38), Math.min(1, dt * 4.5));
-      this.camLook.lerp(new THREE.Vector3(-0.38, 1.92, -3.3), Math.min(1, dt * 4.5));
+      const targetPos = isMobilePortrait
+        ? new THREE.Vector3(0.0, 2.04, 4.25)
+        : new THREE.Vector3(1.12, 1.62, 3.38);
+      const targetLook = isMobilePortrait
+        ? new THREE.Vector3(0.0, 2.22, -3.35)
+        : new THREE.Vector3(-0.38, 1.92, -3.3);
+      this.camPos.lerp(targetPos, Math.min(1, dt * 4.5));
+      this.camLook.lerp(targetLook, Math.min(1, dt * 4.5));
     } else {
-      this.camPos.lerp(new THREE.Vector3(0.92 + this.pointer.x * 0.25, 1.66 + this.pointer.y * 0.12, 3.28), Math.min(1, dt * 4));
-      this.camLook.lerp(new THREE.Vector3(-0.18, 1.82, -4.5), Math.min(1, dt * 4));
+      const baseCamX = isMobilePortrait ? 0.08 : 0.92;
+      const baseCamY = isMobilePortrait ? 1.70 : 1.66;
+      const baseCamZ = isMobilePortrait ? 4.35 : 3.28;
+      const lookXTarget = isMobilePortrait ? 0.0 : -0.18;
+      this.camPos.lerp(new THREE.Vector3(baseCamX + this.pointer.x * 0.22, baseCamY + this.pointer.y * 0.12, baseCamZ), Math.min(1, dt * 4));
+      this.camLook.lerp(new THREE.Vector3(lookXTarget, 1.82, -4.5), Math.min(1, dt * 4));
     }
 
     this.camera.position.copy(this.camPos);
@@ -988,7 +1004,7 @@ export class Museum3DScene {
     this.smoothPointer.y += (this.pointer.y - this.smoothPointer.y) * (1 - Math.exp(-dt * 10));
 
     const lookX = THREE.MathUtils.clamp(
-      this.selectedTile ? -0.45 : this.smoothPointer.x,
+      this.selectedTile ? (isMobilePortrait ? 0.0 : -0.45) : this.smoothPointer.x,
       -1,
       1
     );
@@ -1017,9 +1033,13 @@ export class Museum3DScene {
     // Subtle 3D posture & breathing synced with camera, cursor & scroll momentum
     const breathY = Math.sin(t * 2.1) * 0.008;
     const walkBob = Math.abs(Math.sin(t * 7.2)) * Math.min(1, Math.abs(scrollVel) * 0.65) * 0.022;
+    const charScale = isMobilePortrait ? 0.80 : 1.0;
+    const charX = isMobilePortrait ? 0.05 : this.charBasePos.x;
+    const charY = isMobilePortrait ? 0.78 : this.charBasePos.y;
+    this.characterMesh.scale.set(charScale, charScale, 1);
     this.characterMesh.position.set(
-      this.charBasePos.x + THREE.MathUtils.clamp(scrollVel * 0.04, -0.06, 0.06),
-      this.charBasePos.y + breathY + walkBob,
+      charX + THREE.MathUtils.clamp(scrollVel * 0.04, -0.06, 0.06),
+      charY + breathY + walkBob,
       this.charBasePos.z
     );
     this.characterMesh.rotation.y = THREE.MathUtils.clamp(-lookX * 0.14 - scrollVel * 0.05, -0.24, 0.24);
