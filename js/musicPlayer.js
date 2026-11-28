@@ -24,23 +24,15 @@ function makeArtDataUri(c1, c2, title) {
 const SAMPLE_TRACKS = [
   {
     title: 'Winter Bear',
-    artist: 'V · Spotify Soundtrack',
+    artist: 'V · Spotify',
     itunesQuery: 'Winter Bear V',
     matchHint: 'winter bear',
     artistHint: 'v',
-    spotifyUrl: 'https://open.spotify.com/track/3Xb4bL614iG92P8n0A8e2X',
-    cover: makeArtDataUri('#4B7D66', '#E0B973', 'Winter Bear'),
-    previewUrl: null,
-    // Slow lullaby 6/8 feel (offline fallback only)
-    tempoMs: 2800,
-    waveType: 'sine',
-    chords: [
-      [261.63, 329.63, 392.0],
-      [220.0, 261.63, 329.63],
-      [174.61, 220.0, 261.63],
-      [196.0, 246.94, 293.66],
-    ],
-    melody: [523.25, 659.25, 587.33, 523.25],
+    spotifyUrl: 'https://open.spotify.com/track/74ewFAgDzRkhZ7EX2eLtfZ',
+    spotifyEmbedUrl: 'https://open.spotify.com/embed/track/74ewFAgDzRkhZ7EX2eLtfZ',
+    cover: 'https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02fdd911dc550c527e1725dbd4',
+    hasCustomCover: true,
+    previewUrl: 'https://p.scdn.co/mp3-preview/80c408572e65ce89039c28ebed2f55d68eb2eae5',
   },
   {
     title: 'Dandelions',
@@ -48,46 +40,60 @@ const SAMPLE_TRACKS = [
     itunesQuery: 'Dandelions Ruth B',
     matchHint: 'dandelions',
     artistHint: 'ruth b',
-    spotifyUrl: 'https://open.spotify.com/track/2eAvcgtsCBbznL27T3Z260',
-    cover: makeArtDataUri('#7DA6CC', '#F2D399', 'Dandelions'),
-    previewUrl: null,
-    // Bright rhythmic pop arpeggio in D (offline fallback only)
-    tempoMs: 1850,
-    waveType: 'triangle',
-    chords: [
-      [293.66, 369.99, 440.0],
-      [246.94, 293.66, 369.99],
-      [196.0, 246.94, 293.66],
-      [220.0, 277.18, 329.63],
-    ],
-    melody: [587.33, 739.99, 880.0, 659.25],
+    spotifyUrl: 'https://open.spotify.com/track/2eAvDnpXP5W0cVtiI0PUxV',
+    spotifyEmbedUrl: 'https://open.spotify.com/embed/track/2eAvDnpXP5W0cVtiI0PUxV',
+    cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02b09403f05bc0c306cf96990f',
+    hasCustomCover: true,
+    previewUrl: 'https://p.scdn.co/mp3-preview/c3743f9956a58ed7af85063003518bb51e5344ea',
   },
   {
     title: 'See You Again',
-    artist: 'Wiz Khalifa · Hẹn ngày về',
+    artist: 'Wiz Khalifa · Charlie Puth',
     itunesQuery: 'See You Again Wiz Khalifa Charlie Puth',
     matchHint: 'see you again',
     artistHint: 'wiz khalifa',
     spotifyUrl: 'https://open.spotify.com/track/4Aep3WGBQlpbKXkW7kfqcU',
-    cover: makeArtDataUri('#354A75', '#E6A76C', 'See You'),
-    previewUrl: null,
-    // Rising emotional Bb/Gm piano motif (offline fallback only)
-    tempoMs: 2100,
-    waveType: 'triangle',
-    chords: [
-      [196.0, 233.08, 293.66],
-      [233.08, 293.66, 349.23],
-      [155.56, 196.0, 233.08],
-      [174.61, 220.0, 261.63],
-    ],
-    melody: [466.16, 523.25, 587.33, 698.46],
+    spotifyEmbedUrl: 'https://open.spotify.com/embed/track/4Aep3WGBQlpbKXkW7kfqcU',
+    cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02658f35df0da6f9393a501fbf',
+    hasCustomCover: true,
+    previewUrl: 'https://p.scdn.co/mp3-preview/dadc1db8a8aa4225b9fe49bae9cd3c1dc966abd2',
   },
 ];
 
 const EXCLUDE_COVER_RE = /karaoke|instrumental|piano solo|piano version|cover|tribute|lullaby|music box|ringtone|8-bit|acoustic version/i;
 
 function isTouchDevice() {
-  return window.matchMedia?.('(hover: none)').matches || 'ontouchstart' in window;
+  return (
+    window.matchMedia?.('(hover: none), (pointer: coarse)').matches ||
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0
+  );
+}
+
+function parseSpotifyUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('spotify.link')) {
+      return { rawUrl, canonicalUrl: rawUrl, embedUrl: null, kind: 'short' };
+    }
+    if (!host.includes('spotify.com')) return null;
+    const match = parsed.pathname.match(/^(?:\/intl-[a-z-]+)?\/(track|album|playlist|episode)\/([A-Za-z0-9]+)/i);
+    if (!match) {
+      return { rawUrl, canonicalUrl: rawUrl, embedUrl: null, kind: 'other' };
+    }
+    const kind = match[1].toLowerCase();
+    const id = match[2];
+    return {
+      rawUrl,
+      kind,
+      id,
+      canonicalUrl: `https://open.spotify.com/${kind}/${id}`,
+      embedUrl: `https://open.spotify.com/embed/${kind}/${id}`,
+    };
+  } catch {
+    return null;
+  }
 }
 
 let jsonpSeq = 0;
@@ -130,12 +136,17 @@ function lookupTrackViaItunes(query, matchHint = '', artistHint = '') {
       );
       const list = cleanList.length ? cleanList : rawList;
 
-      const tHint = matchHint.toLowerCase();
-      const aHint = artistHint.toLowerCase();
+      const tHint = matchHint.toLowerCase().trim();
+      const aHint = artistHint.toLowerCase().trim();
+      const matchesArtist = (artistStr) => {
+        if (!aHint) return false;
+        const normalized = (artistStr || '').toLowerCase().trim();
+        return aHint.length <= 2 ? normalized === aHint : normalized.includes(aHint);
+      };
+
       const picked =
         (tHint && aHint && list.find((r) =>
-          (r.trackName || '').toLowerCase().includes(tHint) &&
-          (r.artistName || '').toLowerCase().includes(aHint)
+          (r.trackName || '').toLowerCase().includes(tHint) && matchesArtist(r.artistName)
         )) ||
         (tHint && list.find((r) => (r.trackName || '').toLowerCase().includes(tHint))) ||
         list[0];
@@ -174,13 +185,9 @@ export class MusicPlayerController {
     this.audioEl.volume = 0.85;
     this.audioEl.setAttribute('playsinline', '');
     this.audioEl.setAttribute('webkit-playsinline', '');
-
-    this.audioCtx = null;
-    this.masterGain = null;
-    this.lowpass = null;
-    this.chordTimer = null;
-    this.activeOscs = new Set();
-    this.step = 0;
+    if (this.tracks[0]?.previewUrl) {
+      this.audioEl.src = this.tracks[0].previewUrl;
+    }
 
     this.widget = document.getElementById('music-widget');
     this.islandBtn = document.getElementById('dynamic-island-btn');
@@ -197,6 +204,9 @@ export class MusicPlayerController {
     this.spotifyLink = document.getElementById('btn-open-spotify');
     this.linkForm = document.getElementById('spotify-link-form');
     this.urlInput = document.getElementById('spotify-url-input');
+    this.embedWrap = document.getElementById('spotify-embed-wrap');
+    this.embedFrame = document.getElementById('spotify-embed-frame');
+    this.controlsWrap = document.querySelector('.turntable-controls');
 
     this.renderTrack();
     this.bindEvents();
@@ -205,6 +215,7 @@ export class MusicPlayerController {
 
   preloadTracks() {
     this.tracks.forEach((track, index) => {
+      if (track.previewUrl || track.useSpotifyEmbed) return;
       this.ensureTrackResolved(track).then((ok) => {
         if (ok && index === this.idx) {
           this.renderTrack();
@@ -263,6 +274,11 @@ export class MusicPlayerController {
       }
     });
 
+    this.audioEl.addEventListener('error', () => {
+      if (!this.isPlaying) return;
+      this.setVisualPlaying(false, 'Chạm Phát lại hoặc mở Spotify ↗');
+    });
+
     this.spotifyLink?.addEventListener('click', () => {
       if (this.isPlaying) {
         this.pauseAllAudio();
@@ -273,52 +289,104 @@ export class MusicPlayerController {
     this.linkForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const rawUrl = this.urlInput?.value.trim();
-      if (!rawUrl || !rawUrl.includes('spotify.com')) return;
-      await this.attachSpotifyUrl(rawUrl);
+      const parsed = parseSpotifyUrl(rawUrl);
+      if (!parsed) return;
+      await this.attachSpotifyUrl(parsed);
     });
   }
 
-  async attachSpotifyUrl(url) {
+  async attachSpotifyUrl(parsed) {
+    const rawUrl = parsed.rawUrl;
+    const lookupUrl = parsed.canonicalUrl || rawUrl;
     try {
-      const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+      const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(lookupUrl)}`);
       if (!res.ok) throw new Error('oEmbed unavailable');
       const data = await res.json();
-      const title = data.title || 'Spotify Track';
+      const title = data.title || 'Bài hát Spotify';
+      const embedBase = data.iframe_url || parsed.embedUrl;
       const newTrack = {
         title,
-        artist: 'Liên kết từ Spotify',
-        itunesQuery: title.replace(/\s*-\s*song.*$/i, '').replace(/[()]/g, ' '),
-        matchHint: title.split('-')[0].trim(),
-        spotifyUrl: url,
+        artist: 'Trình phát Spotify chính thức',
+        spotifyUrl: lookupUrl,
+        spotifyEmbedUrl: embedBase,
+        useSpotifyEmbed: Boolean(embedBase),
         cover: data.thumbnail_url || this.tracks[0].cover,
         hasCustomCover: Boolean(data.thumbnail_url),
         previewUrl: null,
-        tempoMs: 2000,
-        waveType: 'triangle',
-        chords: SAMPLE_TRACKS[0].chords,
-        melody: SAMPLE_TRACKS[0].melody,
       };
 
       this.tracks.unshift(newTrack);
       this.idx = 0;
-      this.step = 0;
+      this.pauseAllAudio();
+      this.isPlaying = false;
       this.renderTrack();
       if (this.urlInput) this.urlInput.value = '';
-
-      this.setVisualPlaying(true, 'Đang tải bản nghe thử...');
-      await this.playCurrentTrack();
+      if (this.islandSub) {
+        this.islandSub.textContent = 'Bấm ▶ Spotify bên dưới';
+      }
     } catch {
-      this.tracks[this.idx].spotifyUrl = url;
-      this.renderTrack();
+      if (parsed.embedUrl) {
+        const fallbackTrack = {
+          title: 'Bài hát từ Spotify',
+          artist: 'Trình phát Spotify chính thức',
+          spotifyUrl: lookupUrl,
+          spotifyEmbedUrl: parsed.embedUrl,
+          useSpotifyEmbed: true,
+          cover: this.tracks[0].cover,
+          hasCustomCover: false,
+          previewUrl: null,
+        };
+        this.tracks.unshift(fallbackTrack);
+        this.idx = 0;
+        this.pauseAllAudio();
+        this.isPlaying = false;
+        this.renderTrack();
+        if (this.urlInput) this.urlInput.value = '';
+      } else {
+        this.tracks[this.idx].spotifyUrl = rawUrl;
+        this.renderTrack();
+      }
     }
   }
 
   switchTrack(dir) {
     this.idx = (this.idx + dir + this.tracks.length) % this.tracks.length;
-    this.step = 0;
+    const nextTrack = this.tracks[this.idx];
+    if (nextTrack.useSpotifyEmbed) {
+      this.pauseAllAudio();
+      this.setVisualPlaying(false);
+    }
     this.renderTrack();
-    if (this.isPlaying) {
+    if (this.isPlaying && !nextTrack.useSpotifyEmbed) {
       this.playCurrentTrack();
+    }
+  }
+
+  renderSpotifyEmbed(track) {
+    if (!this.embedWrap || !this.embedFrame) return;
+    if (track.useSpotifyEmbed && track.spotifyEmbedUrl) {
+      const sep = track.spotifyEmbedUrl.includes('?') ? '&' : '?';
+      const src = `${track.spotifyEmbedUrl}${sep}theme=0`;
+      if (this.embedFrame.getAttribute('src') !== src) {
+        this.embedFrame.setAttribute('src', src);
+      }
+      this.embedFrame.height = track.spotifyEmbedUrl.includes('/album/') || track.spotifyEmbedUrl.includes('/playlist/') ? '152' : '80';
+      this.embedWrap.hidden = false;
+      if (this.playBtnLabel) {
+        this.playBtnLabel.textContent = 'Bấm ▶ Spotify ↓';
+      }
+      this.playBtn?.setAttribute('aria-disabled', 'true');
+      this.controlsWrap?.classList.add('is-embed-mode');
+    } else {
+      if (this.embedFrame.getAttribute('src')) {
+        this.embedFrame.removeAttribute('src');
+      }
+      this.embedWrap.hidden = true;
+      if (this.playBtnLabel) {
+        this.playBtnLabel.textContent = this.isPlaying ? 'Tạm dừng' : 'Phát nhạc';
+      }
+      this.playBtn?.removeAttribute('aria-disabled');
+      this.controlsWrap?.classList.remove('is-embed-mode');
     }
   }
 
@@ -330,8 +398,15 @@ export class MusicPlayerController {
     if (this.ttTitle) this.ttTitle.textContent = t.title;
     if (this.ttArtist) this.ttArtist.textContent = t.artist;
     if (this.spotifyLink) this.spotifyLink.href = t.spotifyUrl;
-    if (!this.isPlaying && this.islandSub) {
-      this.islandSub.textContent = isTouchDevice() ? 'Chạm để mở đĩa than' : 'Di chuột để mở đĩa than';
+    this.renderSpotifyEmbed(t);
+    if (this.islandSub) {
+      if (t.useSpotifyEmbed) {
+        this.islandSub.textContent = 'Bấm ▶ Spotify bên dưới';
+      } else if (this.isPlaying) {
+        this.islandSub.textContent = `Đang phát · ${t.title}`;
+      } else {
+        this.islandSub.textContent = isTouchDevice() ? 'Chạm để mở đĩa than' : 'Di chuột để mở đĩa than';
+      }
     }
   }
 
@@ -348,6 +423,14 @@ export class MusicPlayerController {
   }
 
   togglePlay() {
+    const track = this.tracks[this.idx];
+    if (track?.useSpotifyEmbed) {
+      if (this.islandSub) {
+        this.islandSub.textContent = `Bấm ▶ trong khung Spotify · ${track.title}`;
+      }
+      return;
+    }
+
     if (this.isPlaying) {
       this.playToken++;
       this.setVisualPlaying(false);
@@ -360,17 +443,20 @@ export class MusicPlayerController {
 
   async playCurrentTrack() {
     const token = ++this.playToken;
-    this.pauseAllAudio();
+    this.audioEl.pause();
 
     const track = this.tracks[this.idx];
+    if (!track || track.useSpotifyEmbed) {
+      this.setVisualPlaying(false);
+      return;
+    }
 
-    // If previewUrl is already cached, play SYNCHRONOUSLY inside user tap gesture (critical for iOS Safari)
+    // Play synchronously inside user tap gesture when previewUrl is already known (required on iOS Safari)
     if (track.previewUrl) {
       try {
         if (this.audioEl.src !== track.previewUrl) {
           this.audioEl.src = track.previewUrl;
         }
-        this.audioEl.volume = 0.85;
         await this.audioEl.play();
         if (token !== this.playToken || !this.isPlaying) {
           this.audioEl.pause();
@@ -378,9 +464,8 @@ export class MusicPlayerController {
         }
         this.setVisualPlaying(true, `Đang phát · ${track.title}`);
         return;
-      } catch {
-        if (token !== this.playToken) return;
-        // Mobile Safari blocked late gesture; keep real URL ready for immediate replay on next tap
+      } catch (err) {
+        if (token !== this.playToken || err?.name === 'AbortError') return;
         this.setVisualPlaying(false, 'Chạm lại Phát nhạc để nghe');
         return;
       }
@@ -392,7 +477,6 @@ export class MusicPlayerController {
     if (track.previewUrl) {
       try {
         this.audioEl.src = track.previewUrl;
-        this.audioEl.volume = 0.85;
         await this.audioEl.play();
         if (token !== this.playToken || !this.isPlaying) {
           this.audioEl.pause();
@@ -400,113 +484,22 @@ export class MusicPlayerController {
         }
         this.setVisualPlaying(true, `Đang phát · ${track.title}`);
         return;
-      } catch {
-        if (token !== this.playToken) return;
+      } catch (err) {
+        if (token !== this.playToken || err?.name === 'AbortError') return;
         this.setVisualPlaying(false, 'Chạm lại Phát nhạc để nghe');
         return;
       }
     }
 
-    if (token !== this.playToken || !this.isPlaying) return;
-    this.setVisualPlaying(true, `Đang phát mẫu · ${track.title}`);
-    await this.startFallbackAudio();
+    if (token !== this.playToken) return;
+    this.setVisualPlaying(false, 'Mở Spotify để nghe ↗');
   }
 
   pauseAllAudio() {
     try {
       this.audioEl.pause();
-      if (this.audioEl.readyState >= 1) {
-        this.audioEl.currentTime = 0;
-      }
     } catch {
       // Ignore if uninitialized
     }
-    this.stopAmbientAudio();
-  }
-
-  async startFallbackAudio() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!this.audioCtx) {
-      this.audioCtx = new AudioCtx();
-      this.lowpass = this.audioCtx.createBiquadFilter();
-      this.lowpass.type = 'lowpass';
-      this.lowpass.frequency.value = 1850;
-      this.masterGain = this.audioCtx.createGain();
-      this.masterGain.gain.value = 0.75;
-      this.lowpass.connect(this.masterGain);
-      this.masterGain.connect(this.audioCtx.destination);
-    }
-    if (this.audioCtx.state === 'suspended') {
-      await this.audioCtx.resume();
-    }
-    if (!this.isPlaying) return;
-
-    const now = this.audioCtx.currentTime;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setValueAtTime(0.75, now);
-
-    const track = this.tracks[this.idx];
-    this.playChord();
-    window.clearInterval(this.chordTimer);
-    this.chordTimer = window.setInterval(() => this.playChord(), track.tempoMs || 2200);
-  }
-
-  playChord() {
-    if (!this.audioCtx || !this.lowpass || !this.isPlaying) return;
-    const track = this.tracks[this.idx];
-    const chords = track.chords || SAMPLE_TRACKS[0].chords;
-    const melody = track.melody || SAMPLE_TRACKS[0].melody;
-    const chord = chords[this.step % chords.length];
-    const durSec = (track.tempoMs || 2200) / 1000;
-    this.step++;
-    const now = this.audioCtx.currentTime;
-
-    chord.forEach((freq, i) => {
-      const osc = this.audioCtx.createOscillator();
-      const gain = this.audioCtx.createGain();
-      osc.type = i === 0 ? 'sine' : track.waveType || 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.14 / chord.length, now + 0.25);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec - 0.08);
-      osc.connect(gain);
-      gain.connect(this.lowpass);
-      this.activeOscs.add(osc);
-      osc.onended = () => this.activeOscs.delete(osc);
-      osc.start(now);
-      osc.stop(now + durSec);
-    });
-
-    melody.forEach((freq, idx) => {
-      const t = now + idx * (durSec / melody.length);
-      const bell = this.audioCtx.createOscillator();
-      const bellGain = this.audioCtx.createGain();
-      bell.type = 'sine';
-      bell.frequency.setValueAtTime(freq, t);
-      bellGain.gain.setValueAtTime(0.0001, t);
-      bellGain.gain.exponentialRampToValueAtTime(0.095, t + 0.03);
-      bellGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
-      bell.connect(bellGain);
-      bellGain.connect(this.lowpass);
-      this.activeOscs.add(bell);
-      bell.onended = () => this.activeOscs.delete(bell);
-      bell.start(t);
-      bell.stop(t + 0.8);
-    });
-  }
-
-  stopAmbientAudio() {
-    window.clearInterval(this.chordTimer);
-    this.chordTimer = null;
-    for (const osc of this.activeOscs) {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch {
-        // Already stopped
-      }
-    }
-    this.activeOscs.clear();
   }
 }
