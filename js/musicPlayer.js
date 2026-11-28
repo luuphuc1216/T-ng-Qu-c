@@ -24,7 +24,7 @@ function makeArtDataUri(c1, c2, title) {
 const SAMPLE_TRACKS = [
   {
     title: 'Winter Bear',
-    artist: 'V · Spotify',
+    artist: 'V · Điệp khúc',
     itunesQuery: 'Winter Bear V',
     matchHint: 'winter bear',
     artistHint: 'v',
@@ -32,11 +32,12 @@ const SAMPLE_TRACKS = [
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/74ewFAgDzRkhZ7EX2eLtfZ',
     cover: 'https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02fdd911dc550c527e1725dbd4',
     hasCustomCover: true,
-    previewUrl: 'https://p.scdn.co/mp3-preview/80c408572e65ce89039c28ebed2f55d68eb2eae5',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/f9/99/2c/f9992cdf-0ec0-dbba-a1aa-c51b2796621e/mzaf_1241579314473978903.plus.aac.p.m4a',
+    startOffset: 0,
   },
   {
     title: 'Dandelions',
-    artist: 'Ruth B. · Đồng cỏ lau',
+    artist: 'Ruth B. · Điệp khúc',
     itunesQuery: 'Dandelions Ruth B',
     matchHint: 'dandelions',
     artistHint: 'ruth b',
@@ -44,7 +45,8 @@ const SAMPLE_TRACKS = [
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/2eAvDnpXP5W0cVtiI0PUxV',
     cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02b09403f05bc0c306cf96990f',
     hasCustomCover: true,
-    previewUrl: 'https://p.scdn.co/mp3-preview/c3743f9956a58ed7af85063003518bb51e5344ea',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/bc/5a/88/bc5a881d-dc44-fc7f-92fd-376680957969/mzaf_10218454983981161930.plus.aac.p.m4a',
+    startOffset: 0,
   },
   {
     title: 'See You Again',
@@ -56,7 +58,8 @@ const SAMPLE_TRACKS = [
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/4Aep3WGBQlpbKXkW7kfqcU',
     cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02658f35df0da6f9393a501fbf',
     hasCustomCover: true,
-    previewUrl: 'https://p.scdn.co/mp3-preview/dadc1db8a8aa4225b9fe49bae9cd3c1dc966abd2',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/ef/54/3d/ef543d55-58cb-320e-8dc7-084336d961d0/mzaf_15679467696516524072.plus.aac.p.m4a',
+    startOffset: 7.8,
   },
 ];
 
@@ -185,6 +188,7 @@ export class MusicPlayerController {
     this.audioEl.volume = 0.85;
     this.audioEl.setAttribute('playsinline', '');
     this.audioEl.setAttribute('webkit-playsinline', '');
+    this._pendingSeek = this.tracks[0]?.startOffset || 0;
     if (this.tracks[0]?.previewUrl) {
       this.audioEl.src = this.tracks[0].previewUrl;
     }
@@ -268,6 +272,9 @@ export class MusicPlayerController {
     this.prevBtn?.addEventListener('click', () => this.switchTrack(-1));
     this.nextBtn?.addEventListener('click', () => this.switchTrack(1));
 
+    this.audioEl.addEventListener('loadedmetadata', () => this.applyPendingSeek());
+    this.audioEl.addEventListener('playing', () => this.applyPendingSeek());
+
     this.audioEl.addEventListener('ended', () => {
       if (this.isPlaying) {
         this.switchTrack(1);
@@ -349,9 +356,23 @@ export class MusicPlayerController {
     }
   }
 
+  applyPendingSeek() {
+    if (this._pendingSeek == null || this.audioEl.readyState < 1) return;
+    const target = this._pendingSeek;
+    this._pendingSeek = null;
+    if (target > 0) {
+      try {
+        this.audioEl.currentTime = target;
+      } catch {
+        // Ignore if browser rejects seek before buffer ready
+      }
+    }
+  }
+
   switchTrack(dir) {
     this.idx = (this.idx + dir + this.tracks.length) % this.tracks.length;
     const nextTrack = this.tracks[this.idx];
+    this._pendingSeek = nextTrack.startOffset || 0;
     if (nextTrack.useSpotifyEmbed) {
       this.pauseAllAudio();
       this.setVisualPlaying(false);
@@ -455,7 +476,10 @@ export class MusicPlayerController {
     if (track.previewUrl) {
       try {
         if (this.audioEl.src !== track.previewUrl) {
+          this._pendingSeek = track.startOffset || 0;
           this.audioEl.src = track.previewUrl;
+        } else {
+          this.applyPendingSeek();
         }
         await this.audioEl.play();
         if (token !== this.playToken || !this.isPlaying) {
