@@ -150,6 +150,36 @@ async function getOrCreateLuuPhucSeed() {
   return seed;
 }
 
+const SUPABASE_FETCH_TIMEOUT_MS = 18000;
+const MAX_COMPRESSED_IMAGE_CHARS = 420000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_FETCH_TIMEOUT_MS) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function formatSaveWishError(err) {
+  const msg = String(err?.message || '');
+  if (err?.name === 'AbortError') {
+    return 'Kết nối tới máy chủ lưu thư bị quá thời gian. Vui lòng thử lại nhé!';
+  }
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return 'Không kết nối được tới máy chủ lưu thư (mạng yếu hoặc máy chủ đang khởi động lại). Vui lòng thử gửi lại sau vài giây!';
+  }
+  if (/413|payload too large|too large/i.test(msg)) {
+    return 'Ảnh đính kèm hơi nặng — bạn hãy thử chọn ảnh khác nhẹ hơn nhé!';
+  }
+  return msg || 'Lỗi không xác định khi lưu thư.';
+}
+
 export async function loadEncryptedWishes() {
   try {
     // Clear obsolete test/v1 storage keys so only Lưu Phúc + real wishes remain
@@ -163,9 +193,11 @@ export async function loadEncryptedWishes() {
   if (isSupabaseConfigured()) {
     try {
       const endpoint = `${SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/${SUPABASE_CONFIG.table}?select=*&order=created_at.desc`;
-      const res = await fetch(endpoint, {
-        headers: getSupabaseHeaders(),
-      });
+      const res = await fetchWithTimeout(
+        endpoint,
+        { headers: getSupabaseHeaders() },
+        10000
+      );
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows)) {
@@ -204,15 +236,26 @@ function compressWishImage(file, maxEdge = 960, quality = 0.82) {
     const img = new Image();
     img.onload = () => {
       try {
-        const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-        const w = Math.max(1, Math.round(img.naturalWidth * scale));
-        const h = Math.max(1, Math.round(img.naturalHeight * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const encodeAt = (edge, q) => {
+          const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          return canvas.toDataURL('image/jpeg', q);
+        };
+
+        let dataUrl = encodeAt(maxEdge, quality);
+        if (dataUrl.length > MAX_COMPRESSED_IMAGE_CHARS) {
+          dataUrl = encodeAt(Math.min(maxEdge, 820), 0.72);
+        }
+        if (dataUrl.length > MAX_COMPRESSED_IMAGE_CHARS) {
+          dataUrl = encodeAt(680, 0.64);
+        }
+
         URL.revokeObjectURL(objUrl);
         resolve(dataUrl);
       } catch (err) {
@@ -384,7 +427,7 @@ export class WishesController {
         this.renderGrid();
       } catch (err) {
         if (this.composeStatus) {
-          this.composeStatus.textContent = `Không thể gửi thư: ${err.message}`;
+          this.composeStatus.textContent = `Không thể gửi thư: ${formatSaveWishError(err)}`;
         }
       } finally {
         if (submitBtn) submitBtn.disabled = false;
@@ -425,30 +468,54 @@ export class WishesController {
   async saveWish(record) {
     if (this.useCloud) {
       const endpoint = `${SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/${SUPABASE_CONFIG.table}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: getSupabaseHeaders({
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation',
-        }),
-        body: JSON.stringify({
-          sender_name: record.sender_name,
-          hint: record.hint,
-          wax_color: record.wax_color,
-          pass_salt: record.pass_salt,
-          pass_hash: record.pass_hash,
-          iv: record.iv,
-          ciphertext: record.ciphertext,
-        }),
+      const body = JSON.stringify({
+        sender_name: record.sender_name,
+        hint: record.hint,
+        wax_color: record.wax_color,
+        pass_salt: record.pass_salt,
+        pass_hash: record.pass_hash,
+        iv: record.iv,
+        ciphertext: record.ciphertext,
       });
-      if (!res.ok) {
-        const msg = await res.text();
-        throw new Error(msg || `HTTP ${res.status}`);
+
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetchWithTimeout(endpoint, {
+            method: 'POST',
+            headers: getSupabaseHeaders({
+              'Content-Type': 'application/json',
+              Prefer: 'return=representation',
+            }),
+            body,
+          });
+          if (!res.ok) {
+            const msg = await res.text();
+            const httpErr = new Error(msg || `HTTP ${res.status}`);
+            if (res.status >= 500 && attempt === 0) {
+              lastErr = httpErr;
+              await new Promise((r) => window.setTimeout(r, 1200));
+              continue;
+            }
+            throw httpErr;
+          }
+          const inserted = await res.json();
+          const saved = inserted[0] ?? record;
+          this.wishes.unshift(saved);
+          return saved;
+        } catch (err) {
+          lastErr = err;
+          const isTransient =
+            err?.name === 'AbortError' ||
+            /failed to fetch|networkerror|load failed/i.test(String(err?.message || ''));
+          if (isTransient && attempt === 0) {
+            await new Promise((r) => window.setTimeout(r, 1200));
+            continue;
+          }
+          throw err;
+        }
       }
-      const inserted = await res.json();
-      const saved = inserted[0] ?? record;
-      this.wishes.unshift(saved);
-      return saved;
+      throw lastErr || new Error('Không thể lưu thư.');
     }
 
     this.wishes.unshift(record);
