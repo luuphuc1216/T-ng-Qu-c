@@ -8,7 +8,11 @@ import { SUPABASE_CONFIG, isSupabaseConfigured, getSupabaseHeaders } from './sup
  */
 
 const LOCAL_STORAGE_KEY = 'minhquoc_wishes_v2';
-const LEGACY_STORAGE_KEYS = ['minhquoc_wishes_v1', 'minhquoc_museum_wishes_v1'];
+const LEGACY_STORAGE_KEYS = [
+  'minhquoc_wishes_v1',
+  'minhquoc_museum_wishes_v1',
+  'minhquoc_luuphuc_seed_v2',
+];
 
 const WAX_LABELS = {
   '#C93428': 'Đỏ số 7',
@@ -16,18 +20,6 @@ const WAX_LABELS = {
   '#4A77A8': 'Xanh trời Âu',
   '#7D629E': 'Tím oải hương',
 };
-
-const DEMO_SEEDS = [
-  {
-    sender_name: 'Lưu Phúc',
-    hint: 'Số áo bóng đá yêu thích của Quốc (ví dụ: ronaldo7)',
-    pass: 'ronaldo7',
-    wax_color: '#C93428',
-    created_at: '2026-11-26T14:20:00Z',
-    message:
-      'Quốc ơi, chúc mừng cậu chính thức mở ra hành trình mới tại Đức! Xa nhà nửa vòng trái đất nhưng nhớ lúc nào mệt hay nhớ Việt Nam thì mở trang web này lên nghe lại bài hát cũ, xem lại đống ảnh tụi mình nha. Chân cứng đá mềm, giữ mãi tinh thần số 7 không bỏ cuộc!',
-  },
-];
 
 function bufToBase64(buf) {
   const bytes = new Uint8Array(buf);
@@ -130,26 +122,6 @@ export async function decryptWish(record, passAttempt) {
   return { text: plain, image: '' };
 }
 
-async function getOrCreateLuuPhucSeed() {
-  const SEED_CACHE_KEY = 'minhquoc_luuphuc_seed_v2';
-  try {
-    const cached = localStorage.getItem(SEED_CACHE_KEY);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (parsed && parsed.ciphertext && parsed.pass_hash) return parsed;
-    }
-  } catch {
-    // Re-generate below
-  }
-  const seed = await encryptWish(DEMO_SEEDS[0]);
-  try {
-    localStorage.setItem(SEED_CACHE_KEY, JSON.stringify(seed));
-  } catch {
-    // Ignore
-  }
-  return seed;
-}
-
 const SUPABASE_FETCH_TIMEOUT_MS = 18000;
 const MAX_COMPRESSED_IMAGE_CHARS = 420000;
 
@@ -182,7 +154,7 @@ function formatSaveWishError(err) {
 
 export async function loadEncryptedWishes() {
   try {
-    // Clear obsolete test/v1 storage keys so only Lưu Phúc + real wishes remain
+    // Clear obsolete test/v1 storage keys
     for (const oldKey of LEGACY_STORAGE_KEYS) {
       localStorage.removeItem(oldKey);
     }
@@ -201,9 +173,7 @@ export async function loadEncryptedWishes() {
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows)) {
-          if (rows.some((r) => r.sender_name === 'Lưu Phúc')) return rows;
-          const luuPhucSeed = await getOrCreateLuuPhucSeed();
-          return [...rows, luuPhucSeed];
+          return rows;
         }
       }
     } catch {
@@ -215,15 +185,21 @@ export async function loadEncryptedWishes() {
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter(
+          (r) => !(r?.sender_name === 'Lưu Phúc' && String(r?.hint || '').includes('ronaldo7'))
+        );
+        if (cleaned.length !== parsed.length) {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
     } catch {
-      // re-seed below
+      // Ignore malformed local cache
     }
   }
 
-  const seeded = [await getOrCreateLuuPhucSeed()];
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seeded));
-  return seeded;
+  return [];
 }
 
 function compressWishImage(file, maxEdge = 960, quality = 0.82) {
