@@ -1,25 +1,11 @@
 /**
  * Dynamic Island <-> iOS Glass Vinyl Turntable Music Player
- * - Plays real studio audio previews for each track (via iTunes Search JSONP + HTMLAudioElement)
- *   and preloads official artwork for the spinning vinyl disc center.
- * - Supports pasting any Spotify track URL (oEmbed title + artwork + live preview lookup).
- * - Includes per-track distinct Web Audio melody fallback if offline or blocked.
+ * - Plays curated chorus highlights for built-in tracks via HTMLAudioElement.
+ * - Supports pasting any Spotify track, album, playlist, episode URL, short link,
+ *   or spotify: URI using the official Spotify Embed IFrame API.
+ * - Syncs turntable spin, tonearm, equalizer, Play/Pause button, and auto-advances
+ *   seamlessly to the next track when a Spotify track or audio preview finishes.
  */
-
-function makeArtDataUri(c1, c2, title) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="${c1}" />
-        <stop offset="100%" stop-color="${c2}" />
-      </linearGradient>
-    </defs>
-    <rect width="240" height="240" fill="url(#g)" />
-    <circle cx="120" cy="120" r="78" fill="rgba(255,255,255,0.16)" />
-    <text x="120" y="128" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#fff">${title}</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
 
 const SAMPLE_TRACKS = [
   {
@@ -28,6 +14,8 @@ const SAMPLE_TRACKS = [
     itunesQuery: 'Winter Bear V',
     matchHint: 'winter bear',
     artistHint: 'v',
+    kind: 'track',
+    spotifyUri: 'spotify:track:74ewFAgDzRkhZ7EX2eLtfZ',
     spotifyUrl: 'https://open.spotify.com/track/74ewFAgDzRkhZ7EX2eLtfZ',
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/74ewFAgDzRkhZ7EX2eLtfZ',
     cover: 'https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02fdd911dc550c527e1725dbd4',
@@ -41,6 +29,8 @@ const SAMPLE_TRACKS = [
     itunesQuery: 'Dandelions Ruth B',
     matchHint: 'dandelions',
     artistHint: 'ruth b',
+    kind: 'track',
+    spotifyUri: 'spotify:track:2eAvDnpXP5W0cVtiI0PUxV',
     spotifyUrl: 'https://open.spotify.com/track/2eAvDnpXP5W0cVtiI0PUxV',
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/2eAvDnpXP5W0cVtiI0PUxV',
     cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02b09403f05bc0c306cf96990f',
@@ -54,6 +44,8 @@ const SAMPLE_TRACKS = [
     itunesQuery: 'See You Again Wiz Khalifa Charlie Puth',
     matchHint: 'see you again',
     artistHint: 'wiz khalifa',
+    kind: 'track',
+    spotifyUri: 'spotify:track:4Aep3WGBQlpbKXkW7kfqcU',
     spotifyUrl: 'https://open.spotify.com/track/4Aep3WGBQlpbKXkW7kfqcU',
     spotifyEmbedUrl: 'https://open.spotify.com/embed/track/4Aep3WGBQlpbKXkW7kfqcU',
     cover: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02658f35df0da6f9393a501fbf',
@@ -64,6 +56,17 @@ const SAMPLE_TRACKS = [
 ];
 
 const EXCLUDE_COVER_RE = /karaoke|instrumental|piano solo|piano version|cover|tribute|lullaby|music box|ringtone|8-bit|acoustic version/i;
+const SPOTIFY_ENTITY_RE = /^(?:\/embed)?(?:\/intl-[a-z-]+)?\/(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/i;
+const SPOTIFY_URI_RE = /spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+)/i;
+const SPOTIFY_URL_EXTRACT_RE = /(https?:\/\/[^\s"'<>]*?(?:spotify\.com|spotify\.link|spoti\.fi)[^\s"'<>]*|(?:open|play)\.spotify\.com\/[^\s"'<>]*|spotify\.link\/[^\s"'<>]*)/i;
+
+const KIND_LABELS = {
+  track: 'Spotify · Bài hát',
+  album: 'Spotify · Album',
+  playlist: 'Spotify · Playlist',
+  episode: 'Spotify · Podcast',
+  show: 'Spotify · Podcast',
+};
 
 function isTouchDevice() {
   return (
@@ -73,30 +76,119 @@ function isTouchDevice() {
   );
 }
 
-function parseSpotifyUrl(rawUrl) {
+function isCollectionKind(kind) {
+  return kind === 'album' || kind === 'playlist' || kind === 'show';
+}
+
+function buildParsedSpotifyEntity(rawUrl, kind, id) {
+  const normalizedKind = kind.toLowerCase();
+  return {
+    rawUrl,
+    kind: normalizedKind,
+    id,
+    uri: `spotify:${normalizedKind}:${id}`,
+    canonicalUrl: `https://open.spotify.com/${normalizedKind}/${id}`,
+    embedUrl: `https://open.spotify.com/embed/${normalizedKind}/${id}`,
+  };
+}
+
+function parseSpotifyUrl(rawInput) {
+  if (!rawInput || typeof rawInput !== 'string') return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // Support direct Spotify URI (e.g. spotify:track:74ewFAgDzRkhZ7EX2eLtfZ)
+  const uriMatch = trimmed.match(SPOTIFY_URI_RE);
+  if (uriMatch) {
+    return buildParsedSpotifyEntity(trimmed, uriMatch[1], uriMatch[2]);
+  }
+
+  // Extract a Spotify URL even if pasted inside mobile share text
+  const extractedMatch = trimmed.match(SPOTIFY_URL_EXTRACT_RE);
+  const candidate = extractedMatch ? extractedMatch[1] : trimmed;
+  const normalizedUrl = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+
   try {
-    const parsed = new URL(rawUrl);
+    const parsed = new URL(normalizedUrl);
     const host = parsed.hostname.toLowerCase();
-    if (host.includes('spotify.link')) {
-      return { rawUrl, canonicalUrl: rawUrl, embedUrl: null, kind: 'short' };
+    if (host.includes('spotify.link') || host === 'spoti.fi' || host.endsWith('.spoti.fi')) {
+      return {
+        rawUrl: normalizedUrl,
+        kind: 'short',
+        id: null,
+        uri: null,
+        canonicalUrl: normalizedUrl,
+        embedUrl: null,
+      };
     }
     if (!host.includes('spotify.com')) return null;
-    const match = parsed.pathname.match(/^(?:\/intl-[a-z-]+)?\/(track|album|playlist|episode)\/([A-Za-z0-9]+)/i);
+
+    const match = parsed.pathname.match(SPOTIFY_ENTITY_RE);
     if (!match) {
-      return { rawUrl, canonicalUrl: rawUrl, embedUrl: null, kind: 'other' };
+      return {
+        rawUrl: normalizedUrl,
+        kind: 'other',
+        id: null,
+        uri: null,
+        canonicalUrl: normalizedUrl,
+        embedUrl: null,
+      };
     }
-    const kind = match[1].toLowerCase();
-    const id = match[2];
-    return {
-      rawUrl,
-      kind,
-      id,
-      canonicalUrl: `https://open.spotify.com/${kind}/${id}`,
-      embedUrl: `https://open.spotify.com/embed/${kind}/${id}`,
-    };
+    return buildParsedSpotifyEntity(normalizedUrl, match[1], match[2]);
   } catch {
     return null;
   }
+}
+
+let spotifyIframeApiPromise = null;
+
+function loadSpotifyIframeApi() {
+  if (window.__mqSpotifyIFrameAPI) {
+    return Promise.resolve(window.__mqSpotifyIFrameAPI);
+  }
+  if (spotifyIframeApiPromise) {
+    return spotifyIframeApiPromise;
+  }
+
+  spotifyIframeApiPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (api) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (api) {
+        window.__mqSpotifyIFrameAPI = api;
+      } else {
+        spotifyIframeApiPromise = null;
+      }
+      resolve(api || null);
+    };
+
+    const timer = window.setTimeout(() => finish(null), 8000);
+
+    const prevHandler = window.onSpotifyIframeApiReady;
+    window.onSpotifyIframeApiReady = (IFrameAPI) => {
+      if (typeof prevHandler === 'function') {
+        try {
+          prevHandler(IFrameAPI);
+        } catch {
+          // Ignore errors in external handlers
+        }
+      }
+      finish(IFrameAPI);
+    };
+
+    if (!document.querySelector('script[data-mq-spotify-iframe-api]')) {
+      const script = document.createElement('script');
+      script.src = 'https://open.spotify.com/embed/iframe-api/v1';
+      script.async = true;
+      script.dataset.mqSpotifyIframeApi = '1';
+      script.onerror = () => finish(null);
+      document.head.appendChild(script);
+    }
+  });
+
+  return spotifyIframeApiPromise;
 }
 
 let jsonpSeq = 0;
@@ -176,12 +268,43 @@ function lookupTrackViaItunes(query, matchHint = '', artistHint = '') {
   });
 }
 
+function createEmptyEmbedPlaybackState() {
+  return {
+    playingUri: null,
+    position: 0,
+    maxPosition: 0,
+    duration: 0,
+    isPaused: true,
+    isBuffering: false,
+    hasStarted: false,
+    lastActiveAt: 0,
+    endedSignature: null,
+  };
+}
+
 export class MusicPlayerController {
   constructor() {
     this.tracks = SAMPLE_TRACKS.map((t) => ({ ...t }));
     this.idx = 0;
     this.isPlaying = false;
     this.playToken = 0;
+
+    // Spotify Embed IFrame API state
+    this.spotifyController = null;
+    this._spotifyControllerPromise = null;
+    this._embedReady = false;
+    this._loadedEmbedUri = null;
+    this._pendingEmbedUri = null;
+    this._pendingEmbedAutoPlay = false;
+    this._embedFallbackMode = false;
+    this._embedDesiredPlaying = false;
+    this._activeEmbedFallbackForTrack = false;
+    this._embedEndGraceTimer = null;
+    this._embedWatchdogTimer = null;
+    this._embedPlayRetryTimer = null;
+    this._embedPlayRetryTimer2 = null;
+    this._embedVerifyTimer = null;
+    this.embedPlayback = createEmptyEmbedPlaybackState();
 
     this.audioEl = new Audio();
     this.audioEl.preload = 'auto';
@@ -209,12 +332,15 @@ export class MusicPlayerController {
     this.linkForm = document.getElementById('spotify-link-form');
     this.urlInput = document.getElementById('spotify-url-input');
     this.embedWrap = document.getElementById('spotify-embed-wrap');
-    this.embedFrame = document.getElementById('spotify-embed-frame');
     this.controlsWrap = document.querySelector('.turntable-controls');
 
     this.renderTrack();
     this.bindEvents();
     this.preloadTracks();
+  }
+
+  isTrackUsingEmbed(track) {
+    return Boolean(track && (track.useSpotifyEmbed || this._activeEmbedFallbackForTrack) && (track.spotifyUri || track.spotifyEmbedUrl));
   }
 
   preloadTracks() {
@@ -241,6 +367,7 @@ export class MusicPlayerController {
       track.matchHint || track.title,
       track.artistHint || ''
     ).then((info) => {
+      track._resolving = null;
       if (info?.previewUrl) {
         track.previewUrl = info.previewUrl;
         if (info.artworkUrl && !track.hasCustomCover) {
@@ -276,13 +403,26 @@ export class MusicPlayerController {
     this.audioEl.addEventListener('playing', () => this.applyPendingSeek());
 
     this.audioEl.addEventListener('ended', () => {
-      if (this.isPlaying) {
-        this.switchTrack(1);
+      const current = this.tracks[this.idx];
+      if (this.isPlaying && !this.isTrackUsingEmbed(current)) {
+        this.switchTrack(1, { autoPlay: true });
       }
     });
 
-    this.audioEl.addEventListener('error', () => {
-      if (!this.isPlaying) return;
+    this.audioEl.addEventListener('error', async () => {
+      const track = this.tracks[this.idx];
+      if (!this.isPlaying || !track || this.isTrackUsingEmbed(track)) return;
+
+      // Try re-resolving an expired iTunes preview once before giving up
+      if (!track._retriedResolve) {
+        track._retriedResolve = true;
+        track.previewUrl = null;
+        const ok = await this.ensureTrackResolved(track);
+        if (ok && this.isPlaying && this.tracks[this.idx] === track) {
+          this.playCurrentTrack();
+          return;
+        }
+      }
       this.setVisualPlaying(false, 'Chạm Phát lại hoặc mở Spotify ↗');
     });
 
@@ -293,136 +433,634 @@ export class MusicPlayerController {
       }
     });
 
+    // Warm up Spotify IFrame API as soon as user focuses the link input
+    this.urlInput?.addEventListener('focus', () => {
+      this.urlInput?.classList.remove('is-invalid');
+      loadSpotifyIframeApi();
+    });
+
+    this.urlInput?.addEventListener('input', () => {
+      this.urlInput?.classList.remove('is-invalid');
+    });
+
     this.linkForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const rawUrl = this.urlInput?.value.trim();
       const parsed = parseSpotifyUrl(rawUrl);
-      if (!parsed) return;
+      if (!parsed) {
+        this.urlInput?.classList.add('is-invalid');
+        if (this.islandSub) {
+          this.islandSub.textContent = 'Hãy dán link bài hát/playlist Spotify hợp lệ';
+        }
+        return;
+      }
+      this.urlInput?.classList.remove('is-invalid');
       await this.attachSpotifyUrl(parsed);
     });
   }
 
-  async attachSpotifyUrl(parsed) {
-    const rawUrl = parsed.rawUrl;
-    const lookupUrl = parsed.canonicalUrl || rawUrl;
-    try {
-      const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(lookupUrl)}`);
-      if (!res.ok) throw new Error('oEmbed unavailable');
-      const data = await res.json();
-      const title = data.title || 'Bài hát Spotify';
-      const embedBase = data.iframe_url || parsed.embedUrl;
-      const newTrack = {
-        title,
-        artist: 'Trình phát Spotify chính thức',
-        spotifyUrl: lookupUrl,
-        spotifyEmbedUrl: embedBase,
-        useSpotifyEmbed: Boolean(embedBase),
-        cover: data.thumbnail_url || this.tracks[0].cover,
-        hasCustomCover: Boolean(data.thumbnail_url),
-        previewUrl: null,
+  clearEmbedTimers() {
+    window.clearTimeout(this._embedEndGraceTimer);
+    window.clearTimeout(this._embedWatchdogTimer);
+    window.clearTimeout(this._embedPlayRetryTimer);
+    window.clearTimeout(this._embedPlayRetryTimer2);
+    window.clearTimeout(this._embedVerifyTimer);
+    this._embedEndGraceTimer = null;
+    this._embedWatchdogTimer = null;
+    this._embedPlayRetryTimer = null;
+    this._embedPlayRetryTimer2 = null;
+    this._embedVerifyTimer = null;
+  }
+
+  resetEmbedPlaybackState() {
+    this.clearEmbedTimers();
+    this.embedPlayback = createEmptyEmbedPlaybackState();
+  }
+
+  getEmbedHeightForTrack(track) {
+    if (isCollectionKind(track?.kind)) return 152;
+    const url = track?.spotifyEmbedUrl || '';
+    if (url.includes('/album/') || url.includes('/playlist/') || url.includes('/show/')) {
+      return 152;
+    }
+    return 80;
+  }
+
+  syncEmbedIframeHeight(track) {
+    const iframe = this.embedWrap?.querySelector('iframe');
+    if (!iframe) return;
+    const h = String(this.getEmbedHeightForTrack(track));
+    if (iframe.getAttribute('height') !== h) {
+      iframe.setAttribute('height', h);
+      iframe.style.height = `${h}px`;
+    }
+  }
+
+  async ensureSpotifyController(initialTrack) {
+    if (this.spotifyController) return this.spotifyController;
+    if (this._spotifyControllerPromise) return this._spotifyControllerPromise;
+
+    this._spotifyControllerPromise = (async () => {
+      const IFrameAPI = await loadSpotifyIframeApi();
+      if (!IFrameAPI || !this.embedWrap) {
+        this._embedFallbackMode = true;
+        this._spotifyControllerPromise = null;
+        return null;
+      }
+
+      // Prepare a clean mount element for IFrameAPI.createController
+      this.embedWrap.innerHTML = '';
+      const mountEl = document.createElement('div');
+      mountEl.id = 'spotify-embed-mount';
+      this.embedWrap.appendChild(mountEl);
+
+      const initialUri = initialTrack?.spotifyUri || SAMPLE_TRACKS[0].spotifyUri;
+      const options = {
+        width: '100%',
+        height: this.getEmbedHeightForTrack(initialTrack),
+        uri: initialUri,
+        theme: 0,
       };
 
-      this.tracks.unshift(newTrack);
-      this.idx = 0;
-      this.pauseAllAudio();
-      this.isPlaying = false;
-      this.renderTrack();
-      if (this.urlInput) this.urlInput.value = '';
-      if (this.islandSub) {
-        this.islandSub.textContent = 'Bấm ▶ Spotify bên dưới';
+      return new Promise((resolve) => {
+        let resolved = false;
+        const safetyTimer = window.setTimeout(() => {
+          if (!resolved) {
+            resolved = true;
+            this._embedFallbackMode = true;
+            this._spotifyControllerPromise = null;
+            resolve(null);
+          }
+        }, 8000);
+
+        IFrameAPI.createController(mountEl, options, (controller) => {
+          window.clearTimeout(safetyTimer);
+          this.spotifyController = controller;
+          this._embedFallbackMode = false;
+          this._loadedEmbedUri = initialUri;
+
+          controller.addListener('ready', () => {
+            this._embedReady = true;
+            const current = this.tracks[this.idx];
+            if (current && this.isTrackUsingEmbed(current)) {
+              this.syncEmbedIframeHeight(current);
+              this.updatePlayButtonForEmbed(current);
+            }
+
+            if (this._pendingEmbedUri && this._pendingEmbedUri !== this._loadedEmbedUri) {
+              const nextUri = this._pendingEmbedUri;
+              this._loadedEmbedUri = nextUri;
+              this._pendingEmbedUri = null;
+              try {
+                controller.loadUri(nextUri);
+              } catch {
+                // Ignore transient errors
+              }
+            } else {
+              this._pendingEmbedUri = null;
+            }
+
+            if (this._pendingEmbedAutoPlay && this.isTrackUsingEmbed(this.tracks[this.idx])) {
+              this._pendingEmbedAutoPlay = false;
+              this.startSpotifyControllerPlayback(controller, this.tracks[this.idx], this.playToken, false);
+            }
+          });
+
+          controller.addListener('playback_started', (e) => {
+            this.handleSpotifyPlaybackStarted(e);
+          });
+
+          controller.addListener('playback_update', (e) => {
+            this.handleSpotifyPlaybackUpdate(e);
+          });
+
+          if (!resolved) {
+            resolved = true;
+            resolve(controller);
+          }
+        });
+      });
+    })();
+
+    return this._spotifyControllerPromise;
+  }
+
+  handleSpotifyPlaybackStarted(e) {
+    const track = this.tracks[this.idx];
+    if (!this.isTrackUsingEmbed(track)) return;
+
+    const playingURI = e?.data?.playingURI || null;
+    if (playingURI && !isCollectionKind(track.kind) && track.spotifyUri && playingURI !== track.spotifyUri) {
+      return;
+    }
+
+    this.clearEmbedTimers();
+    this._embedDesiredPlaying = true;
+    this.embedPlayback.playingUri = playingURI || this.embedPlayback.playingUri;
+    this.embedPlayback.hasStarted = true;
+    this.embedPlayback.isPaused = false;
+    this.embedPlayback.isBuffering = false;
+    this.embedPlayback.position = 0;
+    this.embedPlayback.maxPosition = 0;
+    this.embedPlayback.endedSignature = null;
+    this.embedPlayback.lastActiveAt = performance.now();
+
+    // Ensure HTMLAudioElement is silent while Spotify embed plays
+    this.pauseHtmlAudioOnly();
+    this.setVisualPlaying(true, `Đang phát · ${track.title}`);
+  }
+
+  handleSpotifyPlaybackUpdate(e) {
+    const track = this.tracks[this.idx];
+    if (!this.isTrackUsingEmbed(track)) return;
+
+    const data = e?.data;
+    if (!data) return;
+
+    const position = Number(data.position) || 0;
+    const duration = Number(data.duration) || 0;
+    const isPaused = Boolean(data.isPaused);
+    const isBuffering = Boolean(data.isBuffering);
+    const playingURI = data.playingURI || null;
+
+    // Ignore stale events from a previously loaded single track during loadUri() transition
+    if (playingURI && !isCollectionKind(track.kind) && track.spotifyUri && playingURI !== track.spotifyUri) {
+      return;
+    }
+
+    const now = performance.now();
+    const prev = { ...this.embedPlayback };
+
+    // Inside a playlist or album, Spotify may advance to another track on its own
+    if (playingURI && prev.playingUri && playingURI !== prev.playingUri) {
+      this.clearEmbedTimers();
+      this.embedPlayback = createEmptyEmbedPlaybackState();
+      this.embedPlayback.playingUri = playingURI;
+    } else if (playingURI) {
+      this.embedPlayback.playingUri = playingURI;
+    }
+
+    if (!isPaused) {
+      window.clearTimeout(this._embedEndGraceTimer);
+      this._embedEndGraceTimer = null;
+      window.clearTimeout(this._embedPlayRetryTimer);
+      this._embedPlayRetryTimer = null;
+      window.clearTimeout(this._embedPlayRetryTimer2);
+      this._embedPlayRetryTimer2 = null;
+      window.clearTimeout(this._embedVerifyTimer);
+      this._embedVerifyTimer = null;
+
+      this._embedDesiredPlaying = true;
+      this.embedPlayback.hasStarted = true;
+      this.embedPlayback.isPaused = false;
+      this.embedPlayback.isBuffering = isBuffering;
+      this.embedPlayback.position = position;
+      if (duration > 0) this.embedPlayback.duration = duration;
+      if (position > this.embedPlayback.maxPosition) {
+        this.embedPlayback.maxPosition = position;
       }
-    } catch {
-      if (parsed.embedUrl) {
-        const fallbackTrack = {
-          title: 'Bài hát từ Spotify',
-          artist: 'Trình phát Spotify chính thức',
-          spotifyUrl: lookupUrl,
-          spotifyEmbedUrl: parsed.embedUrl,
-          useSpotifyEmbed: true,
-          cover: this.tracks[0].cover,
-          hasCustomCover: false,
-          previewUrl: null,
-        };
-        this.tracks.unshift(fallbackTrack);
-        this.idx = 0;
-        this.pauseAllAudio();
-        this.isPlaying = false;
-        this.renderTrack();
-        if (this.urlInput) this.urlInput.value = '';
-      } else {
-        this.tracks[this.idx].spotifyUrl = rawUrl;
-        this.renderTrack();
+      this.embedPlayback.lastActiveAt = now;
+
+      this.pauseHtmlAudioOnly();
+      if (!this.isPlaying) {
+        this.setVisualPlaying(true, `Đang phát · ${track.title}`);
       }
+
+      this.scheduleEmbedWatchdog(track);
+      return;
+    }
+
+    // isPaused === true
+    window.clearTimeout(this._embedWatchdogTimer);
+    this._embedWatchdogTimer = null;
+
+    const effectiveDuration = duration > 0 ? duration : prev.duration;
+    const elapsedSinceActive = prev.lastActiveAt ? Math.min(Math.max(0, now - prev.lastActiveAt), 5000) : 0;
+    const estimatedPos = prev.isPaused ? prev.position : prev.position + elapsedSinceActive;
+    const estimatedMax = Math.max(prev.maxPosition, position, estimatedPos);
+
+    this.embedPlayback.isPaused = true;
+    this.embedPlayback.isBuffering = isBuffering;
+    this.embedPlayback.position = position;
+    if (duration > 0) this.embedPlayback.duration = duration;
+
+    // Detect natural end of track across all Spotify Embed reporting styles:
+    // 1. Paused right at duration (e.g. position === duration or within 1.2s)
+    // 2. Paused and cursor reset back to 0 right after approaching duration
+    // 3. Unauthenticated 30s preview ended and cursor snapped back to 0 (~26s-33s)
+    const reachedDuration = effectiveDuration > 0 && position >= effectiveDuration - 1200;
+    const resetAfterDuration =
+      effectiveDuration > 0 &&
+      position <= 1200 &&
+      estimatedMax >= effectiveDuration - 2500;
+    const resetAfterPreviewCap =
+      !prev.isPaused &&
+      position === 0 &&
+      estimatedMax >= 26000 &&
+      estimatedMax <= 33000;
+
+    if (prev.hasStarted && (reachedDuration || resetAfterDuration || resetAfterPreviewCap)) {
+      this.triggerEmbedAutoAdvance(track);
+      return;
+    }
+
+    // Otherwise this is a genuine manual pause (or initial paused state before play)
+    this._embedDesiredPlaying = false;
+    if (this.isPlaying) {
+      this.setVisualPlaying(false, `Đã tạm dừng · ${track.title}`);
     }
   }
 
-  applyPendingSeek() {
-    if (this._pendingSeek == null || this.audioEl.readyState < 1) return;
-    const target = this._pendingSeek;
-    this._pendingSeek = null;
-    if (target > 0) {
-      try {
-        this.audioEl.currentTime = target;
-      } catch {
-        // Ignore if browser rejects seek before buffer ready
+  scheduleEmbedWatchdog(track) {
+    window.clearTimeout(this._embedWatchdogTimer);
+    this._embedWatchdogTimer = null;
+
+    if (this.embedPlayback.isBuffering) return;
+    const dur = this.embedPlayback.duration;
+    if (!dur || dur <= 0) return;
+
+    const remaining = Math.max(500, dur - this.embedPlayback.position + 1500);
+    const trackSnapshot = track;
+    const playingUriSnapshot = this.embedPlayback.playingUri;
+
+    this._embedWatchdogTimer = window.setTimeout(() => {
+      if (this.tracks[this.idx] !== trackSnapshot) return;
+      if (!this.embedPlayback.hasStarted) return;
+      if (this.embedPlayback.playingUri !== playingUriSnapshot) return;
+      if (this.embedPlayback.isBuffering) return;
+
+      // Only advance via watchdog if track was still active and time ran past duration
+      const elapsed = performance.now() - this.embedPlayback.lastActiveAt;
+      if (!this.embedPlayback.isPaused && this.embedPlayback.position + elapsed >= dur - 600) {
+        this.triggerEmbedAutoAdvance(trackSnapshot);
       }
-    }
+    }, remaining);
   }
 
-  switchTrack(dir) {
-    this.idx = (this.idx + dir + this.tracks.length) % this.tracks.length;
-    const nextTrack = this.tracks[this.idx];
-    this._pendingSeek = nextTrack.startOffset || 0;
-    if (nextTrack.useSpotifyEmbed) {
-      this.pauseAllAudio();
-      this.setVisualPlaying(false);
-    }
-    this.renderTrack();
-    if (this.isPlaying && !nextTrack.useSpotifyEmbed) {
-      this.playCurrentTrack();
-    }
+  triggerEmbedAutoAdvance(track) {
+    const signature = `${this.idx}:${track.spotifyUri || track.spotifyEmbedUrl}:${this.embedPlayback.playingUri || ''}`;
+    if (this.embedPlayback.endedSignature === signature) return;
+    this.embedPlayback.endedSignature = signature;
+
+    window.clearTimeout(this._embedWatchdogTimer);
+    this._embedWatchdogTimer = null;
+    window.clearTimeout(this._embedEndGraceTimer);
+
+    // Give playlists/albums a brief window so Spotify's own internal queue can
+    // advance to the next item; if it does, playback_started cancels this timer.
+    const delayMs = isCollectionKind(track.kind) ? 1800 : 350;
+    const expectedIdx = this.idx;
+
+    this._embedEndGraceTimer = window.setTimeout(() => {
+      this._embedEndGraceTimer = null;
+      if (this.idx !== expectedIdx) return;
+      this.switchTrack(1, { autoPlay: true, fromSpotifyEnd: true });
+    }, delayMs);
   }
 
-  renderSpotifyEmbed(track) {
-    if (!this.embedWrap || !this.embedFrame) return;
-    if (track.useSpotifyEmbed && track.spotifyEmbedUrl) {
-      const sep = track.spotifyEmbedUrl.includes('?') ? '&' : '?';
-      const src = `${track.spotifyEmbedUrl}${sep}theme=0`;
-      if (this.embedFrame.getAttribute('src') !== src) {
-        this.embedFrame.setAttribute('src', src);
-      }
-      this.embedFrame.height = track.spotifyEmbedUrl.includes('/album/') || track.spotifyEmbedUrl.includes('/playlist/') ? '152' : '80';
-      this.embedWrap.hidden = false;
-      if (this.playBtnLabel) {
-        this.playBtnLabel.textContent = 'Bấm ▶ Spotify ↓';
-      }
+  renderStaticFallbackIframe(track) {
+    if (!this.embedWrap) return;
+    const embedUrl = track.spotifyEmbedUrl || (track.kind && track.id ? `https://open.spotify.com/embed/${track.kind}/${track.id}` : null);
+    if (!embedUrl) return;
+
+    let iframe = this.embedWrap.querySelector('iframe[data-mq-fallback-iframe]');
+    if (!iframe) {
+      this.embedWrap.innerHTML = '';
+      iframe = document.createElement('iframe');
+      iframe.dataset.mqFallbackIframe = '1';
+      iframe.title = 'Trình phát Spotify';
+      iframe.width = '100%';
+      iframe.frameBorder = '0';
+      iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+      iframe.loading = 'lazy';
+      this.embedWrap.appendChild(iframe);
+    }
+
+    const sep = embedUrl.includes('?') ? '&' : '?';
+    const src = `${embedUrl}${sep}theme=0`;
+    if (iframe.getAttribute('src') !== src) {
+      iframe.setAttribute('src', src);
+    }
+    iframe.height = String(this.getEmbedHeightForTrack(track));
+  }
+
+  updatePlayButtonForEmbed(track) {
+    if (!this.playBtnLabel) return;
+    if (this._embedFallbackMode && !this.spotifyController) {
+      this.playBtnLabel.textContent = 'Bấm ▶ Spotify ↓';
       this.playBtn?.setAttribute('aria-disabled', 'true');
       this.controlsWrap?.classList.add('is-embed-mode');
     } else {
-      if (this.embedFrame.getAttribute('src')) {
-        this.embedFrame.removeAttribute('src');
-      }
+      this.playBtnLabel.textContent = this.isPlaying ? 'Tạm dừng' : 'Phát nhạc';
+      this.playBtn?.removeAttribute('aria-disabled');
+      this.controlsWrap?.classList.remove('is-embed-mode');
+    }
+    if (track && this.isTrackUsingEmbed(track)) {
+      this.syncEmbedIframeHeight(track);
+    }
+  }
+
+  async syncSpotifyEmbed(track, { autoPlay = false, restartFromStart = false } = {}) {
+    if (!this.embedWrap) return;
+    const token = this.playToken;
+
+    if (!this.isTrackUsingEmbed(track)) {
       this.embedWrap.hidden = true;
       if (this.playBtnLabel) {
         this.playBtnLabel.textContent = this.isPlaying ? 'Tạm dừng' : 'Phát nhạc';
       }
       this.playBtn?.removeAttribute('aria-disabled');
       this.controlsWrap?.classList.remove('is-embed-mode');
+      return;
+    }
+
+    this.embedWrap.hidden = false;
+    this.updatePlayButtonForEmbed(track);
+
+    if (!track.spotifyUri) {
+      this._embedFallbackMode = true;
+      this.renderStaticFallbackIframe(track);
+      this.updatePlayButtonForEmbed(track);
+      return;
+    }
+
+    if (autoPlay) {
+      this._embedDesiredPlaying = true;
+      this._pendingEmbedAutoPlay = true;
+      if (this.islandSub) {
+        this.islandSub.textContent = `Đang chuyển sang · ${track.title}`;
+      }
+    }
+
+    const controller = await this.ensureSpotifyController(track);
+    if (token !== this.playToken || this.tracks[this.idx] !== track) return;
+
+    if (!controller) {
+      this.renderStaticFallbackIframe(track);
+      this.updatePlayButtonForEmbed(track);
+      if (autoPlay) {
+        this.setVisualPlaying(false, 'Bấm ▶ Spotify bên dưới');
+      }
+      return;
+    }
+
+    this.syncEmbedIframeHeight(track);
+    this.updatePlayButtonForEmbed(track);
+
+    const uriChanged = this._loadedEmbedUri !== track.spotifyUri;
+    if (uriChanged) {
+      this.resetEmbedPlaybackState();
+      if (this._embedReady) {
+        this._loadedEmbedUri = track.spotifyUri;
+        this._pendingEmbedUri = null;
+        try {
+          controller.loadUri(track.spotifyUri);
+        } catch {
+          // Ignore transient load error
+        }
+      } else {
+        this._pendingEmbedUri = track.spotifyUri;
+      }
+    } else if (restartFromStart && this._embedReady) {
+      try {
+        controller.seek?.(0);
+      } catch {
+        // Ignore if seek is unavailable before playback starts
+      }
+    }
+
+    if (autoPlay) {
+      this.startSpotifyControllerPlayback(controller, track, token, uriChanged);
     }
   }
 
-  renderTrack() {
+  startSpotifyControllerPlayback(controller, track, token, uriChanged) {
+    if (!this._embedReady) {
+      // Ready listener will call controller.play() once initialized
+      this._pendingEmbedAutoPlay = true;
+      return;
+    }
+
+    this._pendingEmbedAutoPlay = false;
+    try {
+      controller.play();
+    } catch {
+      // Ignore if browser blocks autoplay
+    }
+
+    // After loadUri(), Spotify's iframe occasionally needs a beat before accepting play()
+    if (uriChanged) {
+      const retryPlay = () => {
+        if (token !== this.playToken || this.tracks[this.idx] !== track) return;
+        if (this._embedDesiredPlaying && this.embedPlayback.isPaused && !this.embedPlayback.hasStarted) {
+          try {
+            controller.play();
+          } catch {
+            // Ignore
+          }
+        }
+      };
+      window.clearTimeout(this._embedPlayRetryTimer);
+      window.clearTimeout(this._embedPlayRetryTimer2);
+      this._embedPlayRetryTimer = window.setTimeout(retryPlay, 450);
+      this._embedPlayRetryTimer2 = window.setTimeout(retryPlay, 1150);
+    }
+
+    // Verify playback actually started (handles strict browser autoplay blocks cleanly)
+    window.clearTimeout(this._embedVerifyTimer);
+    this._embedVerifyTimer = window.setTimeout(() => {
+      if (token !== this.playToken || this.tracks[this.idx] !== track) return;
+      if (this.embedPlayback.isPaused) {
+        this._embedDesiredPlaying = false;
+        this.setVisualPlaying(false, 'Bấm ▶ hoặc Phát nhạc để nghe');
+      }
+    }, 3500);
+  }
+
+  async attachSpotifyUrl(parsed) {
+    const rawUrl = parsed.rawUrl;
+    const lookupUrl = parsed.canonicalUrl || rawUrl;
+
+    if (this.islandSub) {
+      this.islandSub.textContent = 'Đang lấy thông tin Spotify...';
+    }
+
+    let data = null;
+    try {
+      const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = abortCtrl ? window.setTimeout(() => abortCtrl.abort(), 6000) : null;
+      const res = await fetch(
+        `https://open.spotify.com/oembed?url=${encodeURIComponent(lookupUrl)}`,
+        abortCtrl ? { signal: abortCtrl.signal } : undefined
+      );
+      if (timeoutId) window.clearTimeout(timeoutId);
+      if (res.ok) {
+        data = await res.json();
+      }
+    } catch {
+      data = null;
+    }
+
+    const resolvedFromEmbed = data?.iframe_url ? parseSpotifyUrl(data.iframe_url) : null;
+    const kind = parsed.id ? parsed.kind : (resolvedFromEmbed?.kind || parsed.kind || 'track');
+    const id = parsed.id || resolvedFromEmbed?.id || null;
+    const spotifyUri = parsed.uri || resolvedFromEmbed?.uri || (id ? `spotify:${kind}:${id}` : null);
+    const embedBase = data?.iframe_url || parsed.embedUrl || resolvedFromEmbed?.embedUrl || null;
+    const canonicalUrl = id ? `https://open.spotify.com/${kind}/${id}` : lookupUrl;
+
+    if (!embedBase && !spotifyUri) {
+      this.tracks[this.idx].spotifyUrl = rawUrl;
+      this.renderTrack();
+      if (this.islandSub) {
+        this.islandSub.textContent = 'Không nhận diện được bài hát Spotify';
+      }
+      return;
+    }
+
+    // Deduplicate if this Spotify link is already in the playlist
+    const existingIndex = spotifyUri
+      ? this.tracks.findIndex((t) => t.spotifyUri === spotifyUri)
+      : this.tracks.findIndex((t) => t.spotifyEmbedUrl === embedBase);
+
+    const title = data?.title || (existingIndex >= 0 ? this.tracks[existingIndex].title : 'Bài hát từ Spotify');
+    const artist = KIND_LABELS[kind] || 'Trình phát Spotify chính thức';
+
+    const newTrack = {
+      title,
+      artist,
+      kind,
+      id,
+      spotifyUri,
+      spotifyUrl: canonicalUrl,
+      spotifyEmbedUrl: embedBase,
+      useSpotifyEmbed: true,
+      cover: data?.thumbnail_url || (existingIndex >= 0 ? this.tracks[existingIndex].cover : this.tracks[0].cover),
+      hasCustomCover: Boolean(data?.thumbnail_url),
+      previewUrl: null,
+    };
+
+    if (existingIndex >= 0) {
+      this.tracks.splice(existingIndex, 1);
+    }
+
+    this.tracks.unshift(newTrack);
+    this.idx = 0;
+    this.playToken++;
+    this._activeEmbedFallbackForTrack = false;
+    this.pauseAllAudio();
+    this.resetEmbedPlaybackState();
+    this.isPlaying = false;
+    if (this.urlInput) this.urlInput.value = '';
+
+    this.renderTrack({ autoPlayEmbed: true, restartEmbed: true });
+  }
+
+  applyPendingSeek() {
+    if (this._pendingSeek == null || this.audioEl.readyState < 1) return;
+    const target = this._pendingSeek;
+    if (target <= 0) {
+      this._pendingSeek = null;
+      return;
+    }
+    try {
+      this.audioEl.currentTime = target;
+      this._pendingSeek = null;
+    } catch {
+      // Keep _pendingSeek so 'playing' event can retry once buffered
+    }
+  }
+
+  switchTrack(dir, options = {}) {
+    const shouldAutoPlay = options.autoPlay ?? this.isPlaying;
+    this.playToken++;
+    this.resetEmbedPlaybackState();
+    this._activeEmbedFallbackForTrack = false;
+
+    this.pauseAllAudio();
+
+    this.idx = (this.idx + dir + this.tracks.length) % this.tracks.length;
+    const nextTrack = this.tracks[this.idx];
+    this._pendingSeek = nextTrack.startOffset || 0;
+
+    if (nextTrack.useSpotifyEmbed) {
+      this.isPlaying = false;
+      this.widget?.classList.remove('is-playing');
+      this.renderTrack({ autoPlayEmbed: shouldAutoPlay, restartEmbed: true });
+      return;
+    }
+
+    if (shouldAutoPlay) {
+      this.isPlaying = true;
+      this.renderTrack();
+      this.playCurrentTrack({ fromAutoAdvance: Boolean(options.autoPlay) });
+    } else {
+      this.setVisualPlaying(false);
+      this.renderTrack();
+    }
+  }
+
+  renderTrack({ autoPlayEmbed = false, restartEmbed = false } = {}) {
     const t = this.tracks[this.idx];
+    if (!t) return;
+
     if (this.islandCover) this.islandCover.src = t.cover;
     if (this.vinylCover) this.vinylCover.src = t.cover;
     if (this.islandTitle) this.islandTitle.textContent = `${t.title} · Spotify`;
     if (this.ttTitle) this.ttTitle.textContent = t.title;
     if (this.ttArtist) this.ttArtist.textContent = t.artist;
     if (this.spotifyLink) this.spotifyLink.href = t.spotifyUrl;
-    this.renderSpotifyEmbed(t);
+
+    this.syncSpotifyEmbed(t, { autoPlay: autoPlayEmbed, restartFromStart: restartEmbed });
+
     if (this.islandSub) {
-      if (t.useSpotifyEmbed) {
-        this.islandSub.textContent = 'Bấm ▶ Spotify bên dưới';
+      if (this.isTrackUsingEmbed(t)) {
+        if (this.isPlaying) {
+          this.islandSub.textContent = `Đang phát · ${t.title}`;
+        } else if (autoPlayEmbed) {
+          this.islandSub.textContent = `Đang tải · ${t.title}`;
+        } else {
+          this.islandSub.textContent = 'Bấm Phát nhạc hoặc ▶ Spotify';
+        }
       } else if (this.isPlaying) {
         this.islandSub.textContent = `Đang phát · ${t.title}`;
       } else {
@@ -434,8 +1072,13 @@ export class MusicPlayerController {
   setVisualPlaying(playing, subtext) {
     this.isPlaying = playing;
     this.widget?.classList.toggle('is-playing', playing);
+    const current = this.tracks[this.idx];
     if (this.playBtnLabel) {
-      this.playBtnLabel.textContent = playing ? 'Tạm dừng' : 'Phát nhạc';
+      if (this.isTrackUsingEmbed(current) && this._embedFallbackMode && !this.spotifyController) {
+        this.playBtnLabel.textContent = 'Bấm ▶ Spotify ↓';
+      } else {
+        this.playBtnLabel.textContent = playing ? 'Tạm dừng' : 'Phát nhạc';
+      }
     }
     if (this.islandSub) {
       const idleHint = isTouchDevice() ? 'Chạm để mở đĩa than' : 'Di chuột để mở đĩa than';
@@ -445,8 +1088,32 @@ export class MusicPlayerController {
 
   togglePlay() {
     const track = this.tracks[this.idx];
-    if (track?.useSpotifyEmbed) {
-      if (this.islandSub) {
+    if (!track) return;
+
+    if (this.isTrackUsingEmbed(track)) {
+      if (this.spotifyController && this._embedReady) {
+        if (this.isPlaying) {
+          this._embedDesiredPlaying = false;
+          this.clearEmbedTimers();
+          try {
+            this.spotifyController.pause();
+          } catch {
+            // Ignore
+          }
+          this.setVisualPlaying(false, `Đã tạm dừng · ${track.title}`);
+        } else {
+          this._embedDesiredPlaying = true;
+          this.pauseHtmlAudioOnly();
+          this.playToken++;
+          this.startSpotifyControllerPlayback(this.spotifyController, track, this.playToken, false);
+          if (this.islandSub) {
+            this.islandSub.textContent = `Đang phát · ${track.title}`;
+          }
+        }
+      } else if (!this._embedFallbackMode) {
+        this.playToken++;
+        this.syncSpotifyEmbed(track, { autoPlay: true });
+      } else if (this.islandSub) {
         this.islandSub.textContent = `Bấm ▶ trong khung Spotify · ${track.title}`;
       }
       return;
@@ -462,12 +1129,12 @@ export class MusicPlayerController {
     }
   }
 
-  async playCurrentTrack() {
+  async playCurrentTrack({ fromAutoAdvance = false } = {}) {
     const token = ++this.playToken;
-    this.audioEl.pause();
+    this.pauseAllAudio();
 
     const track = this.tracks[this.idx];
-    if (!track || track.useSpotifyEmbed) {
+    if (!track || this.isTrackUsingEmbed(track)) {
       this.setVisualPlaying(false);
       return;
     }
@@ -479,6 +1146,9 @@ export class MusicPlayerController {
           this._pendingSeek = track.startOffset || 0;
           this.audioEl.src = track.previewUrl;
         } else {
+          if (this.audioEl.ended || this.audioEl.currentTime === 0) {
+            this._pendingSeek = track.startOffset || 0;
+          }
           this.applyPendingSeek();
         }
         await this.audioEl.play();
@@ -490,6 +1160,14 @@ export class MusicPlayerController {
         return;
       } catch (err) {
         if (token !== this.playToken || err?.name === 'AbortError') return;
+        // If browser blocked HTMLAudioElement autoplay after a Spotify iframe finished,
+        // seamlessly continue playback inside the already-active Spotify Embed controller!
+        if (fromAutoAdvance && err?.name === 'NotAllowedError' && track.spotifyUri && this.spotifyController) {
+          this._activeEmbedFallbackForTrack = true;
+          this.isPlaying = false;
+          this.syncSpotifyEmbed(track, { autoPlay: true });
+          return;
+        }
         this.setVisualPlaying(false, 'Chạm lại Phát nhạc để nghe');
         return;
       }
@@ -500,6 +1178,7 @@ export class MusicPlayerController {
 
     if (track.previewUrl) {
       try {
+        this._pendingSeek = track.startOffset || 0;
         this.audioEl.src = track.previewUrl;
         await this.audioEl.play();
         if (token !== this.playToken || !this.isPlaying) {
@@ -519,11 +1198,29 @@ export class MusicPlayerController {
     this.setVisualPlaying(false, 'Mở Spotify để nghe ↗');
   }
 
-  pauseAllAudio() {
+  pauseHtmlAudioOnly() {
     try {
       this.audioEl.pause();
     } catch {
       // Ignore if uninitialized
     }
+  }
+
+  pauseSpotifyEmbedOnly() {
+    this._embedDesiredPlaying = false;
+    this._pendingEmbedAutoPlay = false;
+    this.clearEmbedTimers();
+    if (this.spotifyController) {
+      try {
+        this.spotifyController.pause();
+      } catch {
+        // Ignore if not yet ready
+      }
+    }
+  }
+
+  pauseAllAudio() {
+    this.pauseHtmlAudioOnly();
+    this.pauseSpotifyEmbedOnly();
   }
 }

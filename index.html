@@ -183,15 +183,7 @@
           </div>
 
           <div class="spotify-embed-wrap" id="spotify-embed-wrap" hidden>
-            <iframe
-              id="spotify-embed-frame"
-              title="Trình phát Spotify"
-              width="100%"
-              height="80"
-              frameborder="0"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-            ></iframe>
+            <div id="spotify-embed-mount"></div>
           </div>
 
           <a
@@ -207,9 +199,11 @@
 
           <form class="spotify-link-form" id="spotify-link-form">
             <input
-              type="url"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
               id="spotify-url-input"
-              placeholder="Dán link bài hát Spotify..."
+              placeholder="Dán link hoặc URI Spotify..."
               aria-label="Dán link bài hát Spotify"
             />
             <button type="submit">Gắn</button>

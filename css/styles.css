@@ -950,6 +950,14 @@ body.theme-night .tt-icon-btn {
   outline: none;
 }
 
+.spotify-link-form input:focus {
+  border-color: rgba(29, 185, 84, 0.65);
+}
+
+.spotify-link-form input.is-invalid {
+  border-color: rgba(201, 52, 40, 0.85);
+}
+
 body.theme-night .spotify-link-form input {
   background: rgba(255, 255, 255, 0.10);
   border-color: rgba(255, 255, 255, 0.18);
